@@ -14,8 +14,8 @@ from pathlib import Path
 from typing import Any
 
 import typer
-from rich.console import Console
 
+from mrag.cli._console import make_console
 from mrag.core.ingestion.identity_migration import (
     MigrationPlan,
     SchemeNotMigratableError,
@@ -25,7 +25,7 @@ from mrag.core.ingestion.identity_migration import (
 from mrag.core.ingestion.source_identity import restore_identities_notice
 from mrag.db.connection import db_connection, find_db, open_connection
 
-console = Console()
+console = make_console()
 catalog_app = typer.Typer(help="Maintain the project catalog itself.", no_args_is_help=True)
 
 COMMAND = "catalog migrate-identities"

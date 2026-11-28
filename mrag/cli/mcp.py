@@ -6,8 +6,8 @@ from typing import Optional
 
 import typer
 from pydantic import ValidationError
-from rich.console import Console
 
+from mrag.cli._console import make_console
 from mrag.config.mcp import (
     default_mcp_config_yaml,
     dump_effective_config,
@@ -19,7 +19,7 @@ from mrag.db.connection import find_db
 from mrag.db.qdrant import make_client
 
 
-err_console = Console(stderr=True)
+err_console = make_console(stderr=True)
 mcp_app = typer.Typer(
     name="mcp",
     help="Expose the current mrag project as a Model Context Protocol server.",

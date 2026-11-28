@@ -19,10 +19,11 @@ import re
 import sqlite3
 from typing import Callable
 
-from rich.console import Console
 from rich.markup import escape
 
-console = Console()
+from mrag.cli._console import make_console
+
+console = make_console()
 
 _OK = "[green]OK   [/green]"
 _WARN = "[yellow]WARN [/yellow]"

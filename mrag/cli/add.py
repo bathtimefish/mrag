@@ -5,8 +5,8 @@ from pathlib import Path
 from typing import Any, Iterable, Optional
 
 import typer
-from rich.console import Console
 
+from mrag.cli._console import make_console
 from mrag.config.project import ProjectConfig, load_project_config
 from mrag.core.ingestion.directory import DirectoryCandidate, scan_directory
 from mrag.core.interrupt import CANCELLED_EXIT, Interrupt
@@ -21,7 +21,7 @@ from mrag.core.ingestion.document import (
 )
 from mrag.extractors import detect_source_type, get_extractor
 
-console = Console()
+console = make_console()
 
 
 def add(

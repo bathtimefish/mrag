@@ -4,9 +4,9 @@ from pathlib import Path
 from typing import Optional
 
 import typer
-from rich.console import Console
 from rich.markup import escape
 
+from mrag.cli._console import make_console
 from mrag.config.profile import ProfileNotFoundError, load_profile, require_stored_profile
 from mrag.config.project import load_project_config
 from mrag.core.retrieval.reference import fetch_references
@@ -14,8 +14,8 @@ from mrag.core.retrieval.runner import fetch_filename_map, run_retrieval
 from mrag.cli.eval import print_score_stats_and_distribution
 from mrag.db.connection import find_db
 
-console = Console()
-err_console = Console(stderr=True)
+console = make_console()
+err_console = make_console(stderr=True)
 
 
 def _build_json_payload(

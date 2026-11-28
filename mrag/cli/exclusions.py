@@ -6,9 +6,9 @@ from pathlib import Path
 from typing import Any, Optional
 
 import typer
-from rich.console import Console
 from rich.table import Table
 
+from mrag.cli._console import make_console
 from mrag.config.profile import load_profile
 from mrag.config.project import load_project_config
 from mrag.core.exclusions import (
@@ -29,8 +29,8 @@ from mrag.db.exclusions import (
 )
 
 
-console = Console()
-err_console = Console(stderr=True)
+console = make_console()
+err_console = make_console(stderr=True)
 
 exclusions_app = typer.Typer(
     name="exclusions",
