@@ -4,14 +4,14 @@ from pathlib import Path
 from typing import Optional
 
 import typer
-from rich.console import Console
 
+from mrag.cli._console import make_console
 from mrag.config.profile import ProfileNotFoundError, require_stored_profile
 from mrag.config.project import load_project_config
 from mrag.core.ollama_client import OllamaModelNotFoundError
 from mrag.core.indexing.pipeline import run_index, write_index_log
 
-console = Console()
+console = make_console()
 
 
 def _default_log_path(project_dir: Path, command: str) -> Path:

@@ -2,13 +2,13 @@ from pathlib import Path
 from typing import Optional
 
 import typer
-from rich.console import Console
 
+from mrag.cli._console import make_console
 from mrag.extractors import detect_source_type, get_extractor
 
-console = Console()
+console = make_console()
 # Warnings go to stderr, so stdout stays the extracted text alone.
-err_console = Console(stderr=True)
+err_console = make_console(stderr=True)
 
 
 def extract(

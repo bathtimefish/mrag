@@ -11,6 +11,7 @@ from rich.console import Console
 from rich.markup import escape
 from rich.table import Table
 
+from mrag.cli._console import make_console
 from mrag.config.profile import (
     load_profile,
     validate_effective_tokenizer,
@@ -26,7 +27,7 @@ from mrag.db.connection import find_db, open_connection
 from mrag.db.qdrant import make_client, normalize_name
 from mrag.db.qdrant_migrate import resolve_collection
 
-console = Console()
+console = make_console()
 
 
 def _run_search(

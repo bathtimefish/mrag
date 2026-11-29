@@ -1,14 +1,14 @@
 from pathlib import Path
 
 import typer
-from rich.console import Console
 from rich.table import Table
 
+from mrag.cli._console import make_console
 from mrag.config.profile import load_profile
 from mrag.config.project import load_project_config
 from mrag.db.connection import find_db, open_connection
 
-console = Console()
+console = make_console()
 
 profiles_app = typer.Typer(name="profiles", help="Manage retrieval profiles.", no_args_is_help=True)
 

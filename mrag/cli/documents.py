@@ -18,8 +18,8 @@ from pathlib import Path
 from typing import Any, Optional
 
 import typer
-from rich.console import Console
 
+from mrag.cli._console import make_console
 from mrag.config.profile import load_profile
 from mrag.config.project import ProjectConfig, load_project_config
 from mrag.core.indexing.pipeline import run_index, write_index_log
@@ -62,8 +62,8 @@ from mrag.db.connection import db_connection, find_db
 from mrag.db.exclusions import active_exclusions_by_document, create_exclusion, revoke_exclusions
 from mrag.extractors import detect_source_type
 
-console = Console()
-err_console = Console(stderr=True)
+console = make_console()
+err_console = make_console(stderr=True)
 documents_app = typer.Typer(
     name="documents",
     help="Keep the catalog's documents in step with the files they came from.",

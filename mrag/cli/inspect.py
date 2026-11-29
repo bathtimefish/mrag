@@ -18,9 +18,9 @@ from pathlib import Path
 from typing import Any, Optional
 
 import typer
-from rich.console import Console
 from rich.table import Table
 
+from mrag.cli._console import make_console
 from mrag.config.profile import ProfileNotFoundError, require_stored_profile
 from mrag.db.connection import find_db, open_connection
 from mrag.db.inspect_queries import (
@@ -36,8 +36,8 @@ from mrag.db.inspect_queries import (
 )
 
 
-console = Console()
-err_console = Console(stderr=True)
+console = make_console()
+err_console = make_console(stderr=True)
 
 
 def _pluralize(n: int, singular: str, plural: str | None = None) -> str:
