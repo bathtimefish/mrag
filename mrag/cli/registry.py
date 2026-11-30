@@ -16,8 +16,8 @@ from typing import Any, Optional
 import typer
 import yaml
 from pydantic import ValidationError
-from rich.console import Console
 
+from mrag.cli._console import make_console
 from mrag.config.kb_info import KB_INFORMATION_FILENAME, load_kb_info
 from mrag.config.registry import (
     REGISTRY_FILENAME,
@@ -31,8 +31,8 @@ from mrag.config.registry import (
 )
 
 
-console = Console()
-err_console = Console(stderr=True)
+console = make_console()
+err_console = make_console(stderr=True)
 
 
 registry_app = typer.Typer(

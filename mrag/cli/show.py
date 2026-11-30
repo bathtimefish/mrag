@@ -2,14 +2,14 @@ from pathlib import Path
 from typing import Optional
 
 import typer
-from rich.console import Console
 
+from mrag.cli._console import make_console
 from mrag.config.project import load_project_config
 from mrag.core.ingestion.document import get_document
 from mrag.core.stored_path import resolve_stored
 from mrag.db.connection import find_db
 
-console = Console()
+console = make_console()
 
 
 def show_extracted(

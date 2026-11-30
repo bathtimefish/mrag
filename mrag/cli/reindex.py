@@ -2,8 +2,8 @@ from pathlib import Path
 from typing import Optional
 
 import typer
-from rich.console import Console
 
+from mrag.cli._console import make_console
 from mrag.core.ollama_client import OllamaModelNotFoundError
 from mrag.config.profile import ProfileNotFoundError, require_stored_profile
 from mrag.config.project import load_project_config
@@ -16,7 +16,7 @@ from mrag.db.connection import find_db
 from mrag.db.qdrant import make_client
 from mrag.cli.index import _default_log_path, _load_skip_ids
 
-console = Console()
+console = make_console()
 
 
 def reindex(

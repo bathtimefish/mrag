@@ -3,14 +3,14 @@ from pathlib import Path
 from typing import Optional
 
 import typer
-from rich.console import Console
 
+from mrag.cli._console import make_console
 from mrag.config.project import load_project_config
 from mrag.db.connection import find_db, fts_db_connection, open_connection
 from mrag.db.exclusions import exclusions_schema_exists
 from mrag.db.qdrant import make_client
 
-console = Console()
+console = make_console()
 
 
 def remove(

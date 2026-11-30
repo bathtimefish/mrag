@@ -6,9 +6,9 @@ from typing import Optional
 
 import typer
 from pydantic import ValidationError
-from rich.console import Console
 from rich.panel import Panel
 
+from mrag.cli._console import make_console
 from mrag.config.kb_info import (
     KbInformationConfig,
     KbInformationInput,
@@ -29,7 +29,7 @@ from mrag.db.tokenizer import (
     detect_best_tokenizer,
 )
 
-console = Console()
+console = make_console()
 
 _MRAG_YAML_TEMPLATE = """\
 project:

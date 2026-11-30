@@ -10,8 +10,8 @@ from pathlib import Path
 
 import typer
 from pydantic import ValidationError
-from rich.console import Console
 
+from mrag.cli._console import make_console
 from mrag.config.kb_info import (
     KB_INFORMATION_FILENAME,
     kb_info_json_schema,
@@ -19,7 +19,7 @@ from mrag.config.kb_info import (
     load_kb_info,
 )
 
-console = Console()
+console = make_console()
 
 kb_info_app = typer.Typer(
     name="kb-info",

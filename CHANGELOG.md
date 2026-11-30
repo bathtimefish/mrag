@@ -7,6 +7,19 @@ kept; the repository history is the record for those releases.
 
 ---
 
+## 1.7.7 — 2026-11-28
+
+### Fixed
+
+- **A message is no longer broken by a newline the CLI put in.** Off a
+  terminal (a pipe, CI, an agent's subprocess) the console assumed 80 columns
+  and wrapped long lines with real newlines, so an error holding a long path,
+  such as `Error: <path> does not exist or is not a directory`, reached stdout
+  or stderr split in two, and a reader matching the text missed it. Where the
+  break fell depended on how long the path was, so one test passed or failed
+  with the length of the temporary directory. Every console of the CLI now
+  leaves line breaking to the display; tables still lay out to the width.
+
 ## 1.7.6 — 2026-11-26
 
 ### Fixed
