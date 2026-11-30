@@ -17,7 +17,7 @@
       ],
       "rendered_rows": [
         null,
-        "・: 「Fruit」= plum；「Count」= four"
+        "・「Fruit」= plum；「Count」= four"
       ]
     }
   ],
@@ -28,5 +28,5 @@
     null,
     null
   ],
-  "structured_content": "・: 「Fruit」= plum；「Count」= four"
+  "structured_content": "・「Fruit」= plum；「Count」= four"
 }

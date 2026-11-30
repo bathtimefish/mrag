@@ -289,6 +289,57 @@ def escape(cell: str) -> str:
     return cell.replace("|", "\\|")
 
 
+_LIST_MARKS = ("*", "-", "+")
+# ASCII white space, the set Rust's `split_ascii_whitespace` splits at.
+_ASCII_WS_RUN = re.compile("[ \t\n\x0c\r]+")
+
+
+def escape_list_start(line: str) -> str:
+    """A line of text with a backslash before a leading `*`, `-` or `+` that
+    white space follows, so that Markdown does not read a paragraph that
+    begins with a note's mark as an item of a list."""
+    if line[:1] in _LIST_MARKS and (len(line) == 1 or line[1] in _WHITE_SPACE):
+        return "\\" + line
+    return line
+
+
+def numbering_of(value: str) -> str:
+    """How an `ol` numbers its items by its `type`: case-sensitive, as HTML
+    has them; any other value is decimal."""
+    value = trim(value)
+    return value if value in ("a", "A", "i", "I") else "1"
+
+
+_ROMAN = (
+    (1000, "m"), (900, "cm"), (500, "d"), (400, "cd"), (100, "c"), (90, "xc"),
+    (50, "l"), (40, "xl"), (10, "x"), (9, "ix"), (5, "v"), (4, "iv"), (1, "i"),
+)
+
+
+def ordinal(number: int, numbering: str) -> str:
+    """Item number `number` as `numbering` writes it: letters from 1 (`a`…`z`,
+    `aa`…), Roman numerals from 1 to 3999, and digits for any number those
+    cannot write, as a browser falls back to them."""
+    written = None
+    if numbering in ("a", "A") and number >= 1:
+        left, letters = number, []
+        while left > 0:
+            left -= 1
+            letters.append(chr(ord("a") + left % 26))
+            left //= 26
+        written = "".join(reversed(letters))
+    elif numbering in ("i", "I") and 1 <= number <= 3999:
+        left, parts = number, []
+        for value, numeral in _ROMAN:
+            while left >= value:
+                parts.append(numeral)
+                left -= value
+        written = "".join(parts)
+    if written is None:
+        return str(number)
+    return written.upper() if numbering in ("A", "I") else written
+
+
 @dataclass
 class Inline:
     text: str = ""
@@ -301,6 +352,16 @@ class Inline:
 class Context:
     list_depth: int = 0
     table: int | None = None
+
+
+@dataclass
+class TableRows:
+    """What `Extractor.table_rows` reads of a table."""
+
+    rows: list[Node]
+    header_rows: int
+    groups: list[int]
+    notes: list[Node]
 
 
 class Extractor:
@@ -352,6 +413,8 @@ class Extractor:
             self.criteria.append({**criterion, "line": line, "table": table, "cell": cell})
 
     def block(self, kind: str, line: str, inline: Inline, context: Context) -> int:
+        if kind in ("paragraph", "note", "caption"):
+            line = escape_list_start(line)
         lines = self.write([line])
         self.place_pages(inline, lines[0])
         at = len(self.blocks)
@@ -482,6 +545,8 @@ class Extractor:
         start = node.attrs.get("start")
         number = _parse_signed(start) if start is not None else None
         number = 1 if number is None else number
+        kind = node.attrs.get("type")
+        numbering = numbering_of(kind) if kind is not None else "1"
         for item in element_children(node, "li"):
             value = item.attrs.get("value")
             value = _parse_signed(value) if value is not None else None
@@ -491,7 +556,7 @@ class Extractor:
             inline = Inline()
             self.inline(own, inline)
             text = squeeze(inline.text)
-            marker = f"{number}." if ordered else "-"
+            marker = ordinal(number, numbering) + "." if ordered else "-"
             self.block("list_item", "  " * context.list_depth + marker + " " + text, inline, context)
             inner = Context(list_depth=context.list_depth + 1, table=context.table)
             for child in item.children:
@@ -577,29 +642,100 @@ class Extractor:
     def cells_of(row: Node) -> list[Node]:
         return [cell for cell in row.children if cell.tag in ("td", "th")]
 
-    def table_rows(self, node: Node) -> tuple[list[Node], int]:
-        rows: list[tuple[bool, Node]] = []
+    def table_rows(self, node: Node) -> TableRows:
+        """A table's rows in reading order, how many open it as header rows,
+        the row group of each, and the cells of its footer that are notes.
+
+        A row group is a `thead`, a `tbody`, a `tfoot`, or a run of rows
+        directly in the table. The footer's rows come after the others. A
+        footer row of a single cell, in a table of more than one column, is a
+        note to the table rather than a row of it: a total in a footer has a
+        label and a value."""
+        rows: list[tuple[bool, Node, int]] = []
+        footer: list[tuple[Node, int]] = []
+        group = 0
+        loose = False
         for part in node.children:
-            if part.tag == "thead":
-                rows.extend((True, row) for row in element_children(part, "tr"))
-            elif part.tag in ("tbody", "tfoot"):
-                rows.extend((False, row) for row in element_children(part, "tr"))
-            elif part.tag == "tr":
-                rows.append((False, part))
+            if part.tag == "tr":
+                if not loose:
+                    group += 1
+                    loose = True
+                rows.append((False, part, group))
+                continue
+            loose = False
+            if part.tag in ("thead", "tbody"):
+                group += 1
+                head = part.tag == "thead"
+                rows.extend((head, row, group) for row in element_children(part, "tr"))
+            elif part.tag == "tfoot":
+                group += 1
+                footer.extend((row, group) for row in element_children(part, "tr"))
+        width = max(
+            (sum(self.span(cell, "colspan", 1000) for cell in self.cells_of(row)) for _, row, _ in rows),
+            default=0,
+        )
+        notes: list[Node] = []
+        for row, at in footer:
+            cells = self.cells_of(row)
+            if len(cells) == 1 and width > 1:
+                notes.append(cells[0])
+            else:
+                rows.append((False, row, at))
         header_rows = 0
-        for head, _ in rows:
+        for head, _, _ in rows:
             if not head:
                 break
             header_rows += 1
         if header_rows == 0:
-            for _, row in rows:
+            for _, row, _ in rows:
                 cells = self.cells_of(row)
                 if not cells or not all(cell.tag == "th" for cell in cells):
                     break
                 header_rows += 1
             if header_rows == len(rows):
                 header_rows = 0
-        return [row for _, row in rows], header_rows
+        return TableRows(
+            rows=[row for _, row, _ in rows],
+            header_rows=header_rows,
+            groups=[at for _, _, at in rows],
+            notes=notes,
+        )
+
+    def row_group_headers(self, read: TableRows, cells: list[list[tuple[Node, int]]]) -> list[dict[str, int]]:
+        """The header cells of a table's body that head the rest of their row
+        group, `th scope="rowgroup"`, with the rows they head: from their own
+        to the last of their group."""
+        out = []
+        for at in range(read.header_rows, len(cells)):
+            for cell, origin in cells[at]:
+                scope = cell.attrs.get("scope")
+                if cell.tag != "th" or scope is None or ascii_lower(trim(scope)) != "rowgroup":
+                    continue
+                group = read.groups[at]
+                last = max(row for row, other in enumerate(read.groups) if other == group)
+                out.append({"cell": origin, "first_row": at, "last_row": last})
+        return out
+
+    @staticmethod
+    def named_headers(rows: list[list[tuple[Node, int]]]) -> dict[int, list[int]]:
+        """The numbers of the cells each cell's `headers` attribute names, by
+        the cell's number: the identifiers it lists that a cell of the same
+        table carries, in its order, itself left out."""
+        by_id = {node_id(cell): origin for row in rows for cell, origin in row if node_id(cell)}
+        out: dict[int, list[int]] = {}
+        for row in rows:
+            for cell, origin in row:
+                listed = cell.attrs.get("headers")
+                if listed is None:
+                    continue
+                named: list[int] = []
+                for identifier in _ASCII_WS_RUN.split(listed):
+                    found = by_id.get(identifier) if identifier else None
+                    if found is not None and found != origin and found not in named:
+                        named.append(found)
+                if named:
+                    out[origin] = named
+        return out
 
     def numbered_cells(self, rows: list[Node]) -> list[list[tuple[Node, int]]]:
         origin, out = 0, []
@@ -641,6 +777,7 @@ class Extractor:
         return min(max(number if number is not None else 1, 1), most)
 
     def grid(self, rows: list[list[tuple[Node, int]]], budget: int) -> tuple[list[list[Any]], int]:
+        named = self.named_headers(rows)
         grid: list[list[Any]] = [[] for _ in rows]
         positions = 0
         used = 0
@@ -661,6 +798,7 @@ class Extractor:
                 if used > budget:
                     raise _GridOmitted("the document's tables expand to more bytes than the limit")
                 header = cell.tag == "th"
+                headers = named.get(origin)
                 for offset in range(down):
                     line = grid[at + offset]
                     if len(line) < column + across:
@@ -672,6 +810,9 @@ class Extractor:
                             "origin": origin,
                             "carried": offset > 0,
                         }
+                        # Left out when empty, as Plus's record leaves it out.
+                        if headers:
+                            line[position]["headers"] = list(headers)
                 column += across
         width = max((len(line) for line in grid), default=0)
         for line in grid:
@@ -696,8 +837,20 @@ class Extractor:
                 block.append("|" + " --- |" * max(width, 1))
         return block
 
+    def footer_note(self, cell: Node, context: Context) -> None:
+        """Writes a footer cell that is a note to the table `context` names,
+        as a note under the table."""
+        inline = Inline()
+        self.inline(cell.children, inline)
+        text = squeeze(inline.text)
+        if not text:
+            self.place_pages(inline, None)
+            return
+        self.block("note", text, inline, context)
+
     def table(self, node: Node, group_caption: str | None, context: Context) -> int | None:
-        rows, header_rows = self.table_rows(node)
+        read = self.table_rows(node)
+        rows, header_rows = read.rows, read.header_rows
         captions = element_children(node, "caption")
         caption_node = captions[0] if captions else None
         caption = squeeze(raw_text(caption_node)) if caption_node is not None else ""
@@ -735,7 +888,9 @@ class Extractor:
             ruled = header_rows if omitted is None and header_rows > 0 else None
             self.place_in_rows(rows, cells, written, ruled, table_index)
             lines = [first_line if first_line is not None else written[0], written[1]]
-        self.tables.append({
+        for cell in read.notes:
+            self.footer_note(cell, inner)
+        record = {
             "anchor": node_id(node),
             "group_caption": group_caption,
             "caption": caption,
@@ -743,7 +898,12 @@ class Extractor:
             "rows": grid,
             "lines": lines,
             "grid_omitted": omitted,
-        })
+        }
+        # Left out when there are none, as Plus's record leaves them out.
+        groups = self.row_group_headers(read, cells) if omitted is None else []
+        if groups:
+            record["row_group_headers"] = groups
+        self.tables.append(record)
         return table_index
 
     def place_in_rows(self, rows, cells, written, ruled, table) -> None:

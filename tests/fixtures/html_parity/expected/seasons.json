@@ -28,8 +28,8 @@
       ],
       "rendered_rows": [
         null,
-        "・: 「Season」= Autumn；「Work」= reap",
-        "・: 「Season」= Winter；「Work」= rest"
+        "・「Season」= Autumn；「Work」= reap",
+        "・「Season」= Winter；「Work」= rest"
       ]
     }
   ],
@@ -87,5 +87,5 @@
     "6",
     "7"
   ],
-  "structured_content": "# Almanac\n\nBefore any mark.\n\n## Spring\n\nThaw and sow.\n\nSummer opens the page.\n\n・: 「Season」= Autumn；「Work」= reap\n・: 「Season」= Winter；「Work」= rest"
+  "structured_content": "# Almanac\n\nBefore any mark.\n\n## Spring\n\nThaw and sow.\n\nSummer opens the page.\n\n・「Season」= Autumn；「Work」= reap\n・「Season」= Winter；「Work」= rest"
 }

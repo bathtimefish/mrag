@@ -41,9 +41,12 @@ structure record.
 - `structured_content` — the result's text with every table row written as
   `・row labels: 「column label」= value；…`, the header rows and the rule under
   them dropped, and the table's titles put in front where the text does not
-  hold them. Row labels are the row's header cells (`th`), however many header
-  rows the table has; in a table without header rows a value has no column
-  label: `・Beans: 10 to 15；weekly`. A row without header cells stays as it is.
+  hold them. Row labels are the headers of the row groups the row is in, then
+  the row's header cells (`th`), however many header rows the table has; a row
+  without any reads `・「column label」= value；…`. In a table without header
+  rows a value has no column label: `・Beans: 10 to 15；weekly`. A row with
+  nothing to read it under stays as it is. See
+  [How tables and lists are read](#how-tables-and-lists-are-read).
   Searching does not read this text: the keyword index and the embedding read
   the rows as the document wrote them.
 - `criteria`, `criteria_omitted` — the values on the result's lines that the
@@ -64,6 +67,38 @@ structure record.
 <tr><th>Beans</th><td><span data-criterion data-limit="range" data-unit="cm">10 to 15</span></td></tr>
 </table>
 ```
+
+## How tables and lists are read
+
+- **Headers**: the header rows are those of `thead`, else the leading rows made
+  only of `th`. A value is read under its column's header cells and its row's
+  `th`, a `th` spanning rows included. A `th`'s `scope` is not read, except
+  `scope="rowgroup"`.
+- **Rows in groups**: put each group in its own `tbody` and name it with
+  `<th scope="rowgroup">`, in a row of its own or beside the group's first row
+  with `rowspan`. Every row of that `tbody` is read under it, and a row that
+  holds nothing but that header is left out as a header row is. A row of `th`
+  part way down without `scope="rowgroup"` is read as a row of its own, and the
+  rows below it stay under the columns' headers: where the columns change part
+  way down, write two tables.
+- **A value's own headers**: `headers="id …"` reads a cell under the cells with
+  those `id`s, in place of its column's headers, and those cells are no longer
+  labels of the whole row. A row of label–value pairs, as a form has,
+  `<th id="h-bed">Bed</th><td headers="h-bed">North</td><th id="h-soil">Soil</th><td headers="h-soil">loam</td>`,
+  reads `・「Bed」= North；「Soil」= loam`; without `headers` it reads
+  `・Bed > Soil: North；loam`.
+- **Footer notes**: a row of `tfoot` that is one cell, in a table of more than
+  one column, is a note: it is written under the table as a paragraph, not as
+  a row. Another row of `tfoot`, a total for one, is a row of the table, read
+  after the body's rows.
+- **Numbered lists**: an `ol` is numbered from its `start`, each item's `value`
+  and its `type` (`1`, `a`, `A`, `i`, `I`), so a number also written in the
+  text appears twice. A marker those cannot write, such as `(1)`, goes in the
+  text of a `ul` item. CSS, `list-style` included, is not read.
+- A paragraph, caption or note that begins with `*`, `-` or `+` and a space
+  gets a backslash before it in the Markdown, so that it is not read as an
+  item of a list.
+- Emphasis (`strong`, `em`, `b`) is not kept; its text is.
 
 ## What is not ported
 

@@ -1,0 +1,125 @@
+{
+  "markdown": "## Harvest\n\nBaskets\n\n| Crop | Baskets |\n| --- | --- |\n| kale | 5* |\n| chard | 2 |\n| Total | 7 |\n\n\\* weighed after washing\n\nWash in cold water.\n\n| Crop |\n| --- |\n| kale |\n| chard |\n\n| Crop | Baskets |\n| --- | --- |\n| kale | 5 |\n| Total | 5 |\n\n\\- counted at dusk\n\n\\* Stored\n\n| Crop | Weeks |\n| --- | --- |\n| beet | 8 |\n\n\\- kept cool and dry\n",
+  "headings": [
+    [
+      2,
+      "Harvest",
+      1
+    ]
+  ],
+  "tables": [
+    {
+      "caption": "Baskets",
+      "group_caption": null,
+      "header_rows": 1,
+      "lines": [
+        3,
+        9
+      ],
+      "grid_omitted": false,
+      "column_labels": [
+        "Crop",
+        "Baskets"
+      ],
+      "rendered_rows": [
+        null,
+        "・「Crop」= kale；「Baskets」= 5*",
+        "・「Crop」= chard；「Baskets」= 2",
+        "・Total: 「Baskets」= 7"
+      ]
+    },
+    {
+      "caption": null,
+      "group_caption": null,
+      "header_rows": 1,
+      "lines": [
+        15,
+        18
+      ],
+      "grid_omitted": false,
+      "column_labels": [
+        "Crop"
+      ],
+      "rendered_rows": [
+        null,
+        "・「Crop」= kale",
+        "・「Crop」= chard"
+      ]
+    },
+    {
+      "caption": null,
+      "group_caption": null,
+      "header_rows": 1,
+      "lines": [
+        20,
+        23
+      ],
+      "grid_omitted": false,
+      "column_labels": [
+        "Crop",
+        "Baskets"
+      ],
+      "rendered_rows": [
+        null,
+        "・「Crop」= kale；「Baskets」= 5",
+        "・Total: 「Baskets」= 5"
+      ]
+    },
+    {
+      "caption": "* Stored",
+      "group_caption": null,
+      "header_rows": 1,
+      "lines": [
+        27,
+        31
+      ],
+      "grid_omitted": false,
+      "column_labels": [
+        "Crop",
+        "Weeks"
+      ],
+      "rendered_rows": [
+        null,
+        "・「Crop」= beet；「Weeks」= 8"
+      ]
+    }
+  ],
+  "criteria": [],
+  "pages": [],
+  "line_pages": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+  ],
+  "structured_content": "## Harvest\n\nBaskets\n\n・「Crop」= kale；「Baskets」= 5*\n・「Crop」= chard；「Baskets」= 2\n・Total: 「Baskets」= 7\n\n\\* weighed after washing\n\nWash in cold water.\n\n・「Crop」= kale\n・「Crop」= chard\n\n・「Crop」= kale；「Baskets」= 5\n・Total: 「Baskets」= 5\n\n\\- counted at dusk\n\n\\* Stored\n\n・「Crop」= beet；「Weeks」= 8\n\n\\- kept cool and dry"
+}

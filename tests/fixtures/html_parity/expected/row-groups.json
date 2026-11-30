@@ -1,0 +1,123 @@
+{
+  "markdown": "## Sowing\n\nSowing\n\n| Crop | Sown | Depth |\n| --- | --- | --- |\n| Spring |  |  |\n| beans | March | 5 |\n| peas | April | 4 |\n| Autumn |  |  |\n| kale | September | 2 |\n| chard | August | 3 |\n\n| Bed | Crop |\n| --- | --- |\n| North | beans |\n|  | peas |\n\n| Crop | Sown |\n| --- | --- |\n| beans | March |\n| Autumn |  |\n| kale | September |\n",
+  "headings": [
+    [
+      2,
+      "Sowing",
+      1
+    ]
+  ],
+  "tables": [
+    {
+      "caption": "Sowing",
+      "group_caption": null,
+      "header_rows": 1,
+      "lines": [
+        3,
+        12
+      ],
+      "grid_omitted": false,
+      "column_labels": [
+        "Crop",
+        "Sown",
+        "Depth"
+      ],
+      "rendered_rows": [
+        null,
+        null,
+        "・Spring: 「Crop」= beans；「Sown」= March；「Depth」= 5",
+        "・Spring: 「Crop」= peas；「Sown」= April；「Depth」= 4",
+        null,
+        "・Autumn: 「Crop」= kale；「Sown」= September；「Depth」= 2",
+        "・「Crop」= chard；「Sown」= August；「Depth」= 3"
+      ]
+    },
+    {
+      "caption": null,
+      "group_caption": null,
+      "header_rows": 1,
+      "lines": [
+        14,
+        17
+      ],
+      "grid_omitted": false,
+      "column_labels": [
+        "Bed",
+        "Crop"
+      ],
+      "rendered_rows": [
+        null,
+        "・North: 「Crop」= beans",
+        "・North: 「Crop」= peas"
+      ]
+    },
+    {
+      "caption": null,
+      "group_caption": null,
+      "header_rows": 1,
+      "lines": [
+        19,
+        23
+      ],
+      "grid_omitted": false,
+      "column_labels": [
+        "Crop",
+        "Sown"
+      ],
+      "rendered_rows": [
+        null,
+        "・「Crop」= beans；「Sown」= March",
+        "・Autumn: ",
+        "・「Crop」= kale；「Sown」= September"
+      ]
+    }
+  ],
+  "criteria": [
+    {
+      "value": "5",
+      "limit": "max",
+      "unit": "cm",
+      "quantity": null,
+      "anchor": null,
+      "line": 8,
+      "table_caption": "Sowing",
+      "table_group_caption": null,
+      "row_labels": [
+        "Spring"
+      ],
+      "column_labels": [
+        "Depth"
+      ],
+      "heading": "Sowing",
+      "page": null,
+      "page_label": null
+    }
+  ],
+  "pages": [],
+  "line_pages": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+  ],
+  "structured_content": "## Sowing\n\nSowing\n\n・Spring: 「Crop」= beans；「Sown」= March；「Depth」= 5\n・Spring: 「Crop」= peas；「Sown」= April；「Depth」= 4\n・Autumn: 「Crop」= kale；「Sown」= September；「Depth」= 2\n・「Crop」= chard；「Sown」= August；「Depth」= 3\n\n・North: 「Crop」= beans\n・North: 「Crop」= peas\n\n・「Crop」= beans；「Sown」= March\n・Autumn: \n・「Crop」= kale；「Sown」= September"
+}

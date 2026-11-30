@@ -1,0 +1,84 @@
+{
+  "markdown": "## Bed record\n\nBed record\n\n| Bed | North | Soil | loam |\n| Sown | March | Baskets | 4 |\n| Water | 10 | Shade | half |\n\n| Bed | North | Soil | loam |\n",
+  "headings": [
+    [
+      2,
+      "Bed record",
+      1
+    ]
+  ],
+  "tables": [
+    {
+      "caption": "Bed record",
+      "group_caption": null,
+      "header_rows": 0,
+      "lines": [
+        3,
+        7
+      ],
+      "grid_omitted": false,
+      "column_labels": [
+        "",
+        "",
+        "",
+        ""
+      ],
+      "rendered_rows": [
+        "・「Bed」= North；「Soil」= loam",
+        "・Baskets: 「Sown」= March；4",
+        "・「Water」= 10；「Shade・Water」= half"
+      ]
+    },
+    {
+      "caption": null,
+      "group_caption": null,
+      "header_rows": 0,
+      "lines": [
+        9,
+        9
+      ],
+      "grid_omitted": false,
+      "column_labels": [
+        "",
+        "",
+        "",
+        ""
+      ],
+      "rendered_rows": [
+        "・Bed > Soil: North；loam"
+      ]
+    }
+  ],
+  "criteria": [
+    {
+      "value": "10",
+      "limit": "min",
+      "unit": "L",
+      "quantity": null,
+      "anchor": null,
+      "line": 7,
+      "table_caption": "Bed record",
+      "table_group_caption": null,
+      "row_labels": [],
+      "column_labels": [
+        "Water"
+      ],
+      "heading": "Bed record",
+      "page": null,
+      "page_label": null
+    }
+  ],
+  "pages": [],
+  "line_pages": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+  ],
+  "structured_content": "## Bed record\n\nBed record\n\n・「Bed」= North；「Soil」= loam\n・Baskets: 「Sown」= March；4\n・「Water」= 10；「Shade・Water」= half\n\n・Bed > Soil: North；loam"
+}

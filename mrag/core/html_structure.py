@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from typing import Any, Iterable
 
-from mrag.extractors.html_structure import squeeze, trim
+from mrag.extractors.html_structure import _WHITE_SPACE, squeeze, trim
 
 Held = tuple[int, str, bool]
 
@@ -46,23 +46,77 @@ def has_header_cells(table: dict[str, Any]) -> bool:
     return any(cell["header"] for row in table["rows"] for cell in row if cell is not None)
 
 
+def text_of(table: dict[str, Any], origin: int) -> str | None:
+    """The text of the cell numbered `origin`."""
+    for row in table["rows"]:
+        for cell in row:
+            if cell is not None and cell["origin"] == origin:
+                return cell_text(cell)
+    return None
+
+
+def named_labels(table: dict[str, Any], cell: dict[str, Any]) -> list[str]:
+    """The texts of the cells `cell`'s `headers` attribute names, in its
+    order, empty ones left out."""
+    out = []
+    for origin in cell.get("headers", []):
+        text = text_of(table, origin)
+        if text is not None and trim(text):
+            out.append(text)
+    return out
+
+
+def heads_row_groups_only(table: dict[str, Any], row: int) -> bool:
+    """Whether every cell of row `row` is the header of a row group: a row
+    that only says what the rows below it are, as a header row says what the
+    columns are."""
+    if row < 0 or row >= len(table["rows"]):
+        return False
+    cells = [cell for cell in table["rows"][row] if cell is not None]
+    groups = {group["cell"] for group in table.get("row_group_headers", [])}
+    return bool(cells) and all(cell["header"] and cell["origin"] in groups for cell in cells)
+
+
+def row_is_read_under_headers(table: dict[str, Any], row: int) -> bool:
+    """Whether row `row` has anything to read its values under: header rows
+    above it, a row label, or a cell naming its headers."""
+    if table["header_rows"] > 0 or row_labels(table, row):
+        return True
+    if row < 0 or row >= len(table["rows"]):
+        return False
+    return any(cell is not None and cell.get("headers") for cell in table["rows"][row])
+
+
 def row_labels(table: dict[str, Any], row: int, except_origin: int | None = None) -> list[str]:
-    """The header cells of one row, those carried down from above included,
-    each cell once, but `except_origin`; read the same in every row."""
+    """What a value in one row is read under, each cell once, but
+    `except_origin`: first the headers of the row groups the row is in
+    (`th scope="rowgroup"`), outermost first, then the row's own header
+    cells, those carried down from above included. A header cell that a cell
+    of the row names in its `headers` attribute is that cell's label, not
+    the row's. Read the same in every row."""
     if row < 0 or row >= len(table["rows"]):
         return []
-    seen: list[int] = []
-    out = []
-    for cell in table["rows"][row]:
-        if cell is None:
-            continue
-        first = cell["origin"] not in seen
-        seen.append(cell["origin"])
-        if first and cell["header"] and cell["origin"] != except_origin:
-            text = cell_text(cell)
-            if trim(text):
-                out.append(text)
-    return out
+    cells = [cell for cell in table["rows"][row] if cell is not None]
+    named = [origin for cell in cells for origin in cell.get("headers", [])]
+    seen = [cell["origin"] for cell in cells]
+    labels: list[str] = []
+    for group in table.get("row_group_headers", []):
+        if (
+            group["first_row"] <= row <= group["last_row"]
+            and group["cell"] not in seen
+            and group["cell"] != except_origin
+        ):
+            seen.append(group["cell"])
+            text = text_of(table, group["cell"])
+            if text is not None:
+                labels.append(text)
+    own: list[int] = []
+    for cell in cells:
+        first = cell["origin"] not in own
+        own.append(cell["origin"])
+        if first and cell["header"] and cell["origin"] != except_origin and cell["origin"] not in named:
+            labels.append(cell_text(cell))
+    return [text for text in labels if trim(text)]
 
 
 def column_label_parts(table: dict[str, Any], column: int, above: int) -> list[str]:
@@ -87,11 +141,12 @@ def rendered_rows(table: dict[str, Any]) -> list[str | None]:
     labels = column_labels(table)
     out: list[str | None] = []
     for index, row in enumerate(table["rows"]):
-        if index < header_rows:
+        if index < header_rows or heads_row_groups_only(table, index):
             out.append(None)
             continue
         own = row_labels(table, index)
-        if header_rows == 0 and not own:
+        named = any(cell is not None and cell.get("headers") for cell in row)
+        if header_rows == 0 and not own and not named:
             out.append("| " + " | ".join(cell_text(cell) for cell in row if cell is not None) + " |")
             continue
         seen: list[int] = []
@@ -102,12 +157,18 @@ def rendered_rows(table: dict[str, Any]) -> list[str | None]:
             seen.append(cell["origin"])
             text = cell_text(cell)
             value = text if text else "(空欄)"
+            if cell.get("headers"):
+                values.append("「" + "・".join(named_labels(table, cell)) + f"」= {value}")
+                continue
             if header_rows == 0:
                 values.append(value)
                 continue
             label = labels[column] if column < len(labels) and labels[column] else f"列{column + 1}"
             values.append(f"「{label}」= {value}")
-        out.append("・" + " > ".join(own) + ": " + "；".join(values))
+        if not own:
+            out.append("・" + "；".join(values))
+        else:
+            out.append("・" + " > ".join(own) + ": " + "；".join(values))
     return out
 
 
@@ -161,8 +222,11 @@ def _labels(table: dict[str, Any], origin: int) -> tuple[list[str], list[str]]:
     for at, row in enumerate(table["rows"]):
         for column, cell in enumerate(row):
             if cell is not None and cell["origin"] == origin and not cell["carried"]:
+                rows = row_labels(table, at, origin)
+                if cell.get("headers"):
+                    return rows, named_labels(table, cell)
                 above = min(table["header_rows"], at)
-                return row_labels(table, at, origin), column_label_parts(table, column, above)
+                return rows, column_label_parts(table, column, above)
     return [], []
 
 
@@ -225,20 +289,32 @@ def _row_lines(record: dict[str, Any]) -> dict[int, tuple[int, int | None]]:
         for row in range(len(rows)):
             below_rule = 1 if rule and row >= header_rows else 0
             line = first + row + below_rule
-            if row < header_rows:
+            if row < header_rows or heads_row_groups_only(table, row):
                 lines[line] = (at, None)
-            elif header_rows > 0 or row_labels(table, row):
+            elif row_is_read_under_headers(table, row):
                 lines[line] = (at, row)
         if rule:
             lines[first + header_rows] = (at, None)
     return lines
 
 
+def unescaped_line(line: str) -> str:
+    """A line as the document wrote it: without the backslash the extractor
+    puts before a leading `*`, `-` or `+` that white space or the end of the
+    line follows."""
+    if line[:1] == "\\" and line[1:2] in ("*", "-", "+") and (len(line) == 2 or line[2] in _WHITE_SPACE):
+        return line[1:]
+    return line
+
+
 def _missing_titles(table: dict[str, Any], chunk_lines: list[str]) -> list[str]:
+    """The titles of a table the chunk does not hold as lines of their own; a
+    title's line may begin with the backslash the extractor puts before a
+    leading mark."""
     return [
         title
         for title in (table["group_caption"], table["caption"])
-        if title and not any(trim(line) == title for line in chunk_lines)
+        if title and not any(unescaped_line(trim(line)) == title for line in chunk_lines)
     ]
 
 
