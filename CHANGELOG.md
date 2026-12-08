@@ -7,6 +7,23 @@ kept; the repository history is the record for those releases.
 
 ---
 
+## 1.7.9 — 2026-12-08
+
+### Fixed
+
+- **On Linux and macOS a file named with a backslash no longer replaces
+  another document.** Those systems allow `\` in a file or directory name, and
+  mrag reads `\` as a path separator on every platform, so `docs/a\b.md` took
+  the identity of `docs/a/b.md`: whichever was added second became a new
+  revision of the first, and a recursive add reported two files added where
+  one document was left. Such a name is now refused with
+  `source_identity_not_portable` — a single `mrag add` exits 1, a recursive add
+  reports the file as failed and adds the rest, and `mrag documents sync` lists
+  it in `scan_issues`. Rename the file to add it. A project that already added
+  such a file holds one document for the two paths; nothing in the catalog
+  tells which file it came from, so re-add the file under its new name. Windows
+  is unaffected: no name there can hold a backslash.
+
 ## 1.7.8 — 2026-12-08
 
 ### Fixed

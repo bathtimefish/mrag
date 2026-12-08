@@ -292,6 +292,51 @@ def test_a_source_under_identities_is_refused_before_anything_is_written(tmp_pat
     )
 
 
+def test_a_name_holding_a_backslash_is_refused_rather_than_read_as_a_separator():
+    """1.7.9: on Linux and macOS ``a\\b.md`` took the identity of ``a/b.md``."""
+    from pathlib import PurePosixPath, PureWindowsPath
+
+    from mrag.core.ingestion.source_identity import NotPortableError, _portable
+
+    with pytest.raises(NotPortableError):
+        _portable(PurePosixPath("docs/a\\b.md"))
+    with pytest.raises(NotPortableError):
+        _portable(PurePosixPath("docs\\a/b.md"))
+    assert _portable(PurePosixPath("docs/a/b.md")) == "docs/a/b.md"
+    # On Windows the backslash is the separator, so the same spelling is a path.
+    assert _portable(PureWindowsPath("docs\\a\\b.md")) == "docs/a/b.md"
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows cannot create a name holding a backslash")
+def test_a_file_named_with_a_backslash_does_not_replace_the_file_its_name_spells(tmp_path, monkeypatch):
+    from typer.testing import CliRunner
+    from mrag.cli import app
+
+    project, _ = _project(tmp_path, monkeypatch)
+    (project / "docs" / "a").mkdir(parents=True)
+    (project / "docs" / "a\\b.md").write_text("# one\n\nbackslash name\n", encoding="utf-8")
+    (project / "docs" / "a" / "b.md").write_text("# two\n\nnested path\n", encoding="utf-8")
+    runner = CliRunner()
+
+    single = runner.invoke(app, ["add", "docs/a\\b.md", "--json"])
+    assert single.exit_code == 1, single.output
+    assert json.loads(single.output)["error"]["code"] == "source_identity_not_portable"
+    assert _documents(project) == []
+
+    directory = runner.invoke(app, ["add", "docs", "--recursive", "--json"])
+    items = {item["source"]: item for item in json.loads(directory.output)["items"]}
+    assert items["a\\b.md"]["status"] == "failed"
+    assert items["a\\b.md"]["error"]["code"] == "source_identity_not_portable"
+    assert items["a/b.md"]["status"] == "added"
+    assert [d["source_identity"] for d in _documents(project)] == ["docs/a/b.md"]
+
+    sync = runner.invoke(app, ["documents", "sync", "docs", "--json"])
+    report = json.loads([line for line in sync.output.splitlines() if line.startswith("{")][-1])
+    assert [(issue["path"], issue["code"]) for issue in report["scan_issues"]] == [
+        ("a\\b.md", "source_identity_not_portable")
+    ]
+
+
 def test_a_project_directory_named_external_lists_without_failing(tmp_path, monkeypatch):
     """The 1.1.0 crash: `external/notes.md` inside the project broke the whole list."""
     from mrag.core.ingestion.inventory import document_inventory

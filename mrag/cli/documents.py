@@ -34,6 +34,7 @@ from mrag.core.ingestion.document import (
 from mrag.core.ingestion.rebind_plan import RebindRefused, plan_rebind
 from mrag.core.ingestion.source_identity import (
     SCHEME_KEY,
+    NotPortableError,
     ReservedPathError,
     SchemeUnsupportedError,
     binding_status,
@@ -254,6 +255,9 @@ def _prepare(project_dir: Path, directory: Path, options: dict[str, Any], conn) 
     for candidate in scan.candidates:
         try:
             identity, _new_root = source_identity(candidate.source_path, project_dir, registered, preferred)
+        except NotPortableError as error:
+            issues.append({"path": candidate.relative_path, "code": "source_identity_not_portable", "message": str(error)})
+            continue
         except (ReservedPathError, OSError, ValueError) as error:
             issues.append({"path": candidate.relative_path, "code": "source_identity_failed", "message": str(error)})
             continue
@@ -754,6 +758,8 @@ def rebind(
             target, _new_root = source_identity(canonical, project_dir, catalog.registered)
         except ReservedPathError as error:
             raise CommandError("source_identity_reserved_path", str(error), USAGE_EXIT) from error
+        except NotPortableError as error:
+            raise CommandError("source_identity_not_portable", str(error), USAGE_EXIT) from error
         content = SyncContent(hash_document(canonical))
         plan = plan_rebind(catalog.documents, document_id, target, content)
     except SchemeUnsupportedError as error:

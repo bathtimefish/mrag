@@ -89,6 +89,11 @@ The ignore file itself is never ingested.
   inside it is rejected, and a single file inside it is refused with
   `source_identity_reserved_path`. `mrag init` puts a README there; if the
   directory is missing, the next `add` that writes recreates it.
+- A file or directory name holding a backslash (`a\b.md`), which Linux and
+  macOS allow, is refused with `source_identity_not_portable`, alone or within
+  a recursive add, whose other files are still added. mrag reads `\` as a path
+  separator on every platform, so such a name would otherwise take the identity
+  of `a/b.md` and replace that document. Rename the file to add it.
 - Everything else the project keeps for itself at its root is skipped too,
   silently: `mrag.yaml`, `kb_information.yaml`, `mrag.db` (and the `mrag.db-*`
   files beside it) and the directories `profiles/`, `qdrant/`, `logs/` and

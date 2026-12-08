@@ -136,7 +136,9 @@ item（`noop`、`duplicate`、`adopt_candidate`）が `reported` です。`--app
 書き込みの間に別の document がその内容を持った）、`documents_sync_item_failed`（ファイルを
 読めなかった、または保存できなかった）。`scan_issues` は scan が読めなかったパスを `path`・
 `code`・`message` 付きで並べます。code はディレクトリ走査自身のもの
-（`directory_walk_failed`、`directory_symlink_cycle` など）か、`source_identity_failed`、
+（`directory_walk_failed`、`directory_symlink_cycle` など）か、`source_identity_not_portable`
+（Linux と macOS では名前に使える `\` を含む名前。mrag は `\` を区切りとして読みます）、
+`source_identity_failed`、
 `native_source_read_failed` です。scan issue は 1 件ずつ `summary.failed` に数え、計画でも
 同じです。`directory_binding` は `project_relative` か `external_root` です。
 `blocked` は常に 0 です。mrag は Markdown とテキストしか取り込まないので、変換待ちの

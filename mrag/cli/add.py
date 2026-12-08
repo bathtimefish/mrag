@@ -10,7 +10,7 @@ from mrag.cli._console import make_console
 from mrag.config.project import ProjectConfig, load_project_config
 from mrag.core.ingestion.directory import DirectoryCandidate, scan_directory
 from mrag.core.interrupt import CANCELLED_EXIT, Interrupt
-from mrag.core.ingestion.source_identity import ReservedPathError, SchemeUnsupportedError
+from mrag.core.ingestion.source_identity import NotPortableError, ReservedPathError, SchemeUnsupportedError
 from mrag.core.ingestion.document import (
     DuplicateDocumentError,
     PreparedDocument,
@@ -97,6 +97,8 @@ def _add_single(
         return
     except ReservedPathError as error:
         _fatal(str(error), json_output, "source_identity_reserved_path")
+    except NotPortableError as error:
+        _fatal(str(error), json_output, "source_identity_not_portable")
     except SchemeUnsupportedError as error:
         _fatal(str(error), json_output, "source_identity_scheme_unsupported", 2)
     except (OSError, ValueError) as error:
@@ -211,6 +213,10 @@ def _persist_candidate(
     except ReservedPathError as error:
         items[candidate.relative_path] = _failed(
             candidate.relative_path, "source_identity_reserved_path", str(error)
+        )
+    except NotPortableError as error:
+        items[candidate.relative_path] = _failed(
+            candidate.relative_path, "source_identity_not_portable", str(error)
         )
     except (OSError, ValueError) as error:
         items[candidate.relative_path] = _failed(candidate.relative_path, "persist_failed", str(error))

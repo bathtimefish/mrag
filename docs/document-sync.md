@@ -147,7 +147,9 @@ content between the plan and the write); or `documents_sync_item_failed` (the
 file could not be read or stored). `scan_issues` lists the paths the scan could
 not read, each with `path`, `code` and `message`: the directory scan's own codes
 (such as `directory_walk_failed` or `directory_symlink_cycle`),
-`source_identity_failed` or `native_source_read_failed`. Each scan issue counts
+`source_identity_not_portable` (a name holding a backslash, which Linux and
+macOS allow and mrag reads as a separator), `source_identity_failed` or
+`native_source_read_failed`. Each scan issue counts
 in `summary.failed`, in a plan as well. The
 `directory_binding` is `project_relative` or `external_root`. `blocked` is
 always 0: mrag ingests only Markdown and text, so nothing waits on a conversion.
