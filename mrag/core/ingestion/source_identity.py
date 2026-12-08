@@ -13,7 +13,7 @@ from __future__ import annotations
 import hashlib
 import re
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePath
 
 
 SCHEME_VERSION = 2
@@ -74,6 +74,21 @@ class ReservedPathError(ValueError):
         )
 
 
+class NotPortableError(ValueError):
+    """A file or directory name holding a backslash, which no identity can spell.
+
+    Linux and macOS allow ``\\`` in a name; Windows does not, and mrag reads it as
+    a separator on every platform. ``a\\b.md`` would therefore take the identity of
+    ``a/b.md`` and replace that document, so the name is refused instead.
+    """
+
+    def __init__(self) -> None:
+        super().__init__(
+            "A file or directory name contains a backslash, which mrag reads as a path "
+            "separator on every platform; rename it to add the file."
+        )
+
+
 def require_scheme(recorded: str | None) -> None:
     """Refuse to derive identities under a scheme the catalog was not built with."""
     if recorded != str(SCHEME_VERSION):
@@ -110,6 +125,17 @@ def is_reserved(canonical: str) -> bool:
     """
     first = canonical.split("/", 1)[0]
     return first.lower() == RESERVED_NAMESPACE
+
+
+def _portable(relative: PurePath) -> str:
+    """A filesystem-relative path as an identity spells it, separators as ``/``.
+
+    Split by the platform first: on Windows a backslash is a separator and never
+    part of a name, so only Linux and macOS can produce a name this refuses.
+    """
+    if any("\\" in part for part in relative.parts):
+        raise NotPortableError()
+    return relative.as_posix()
 
 
 def project_identity(path: str) -> str:
@@ -170,13 +196,13 @@ def source_identity(source: Path, project_dir: Path, registered_roots: set[str],
     if canonical.is_relative_to(project):
         # The canonical path decides, so a link from anywhere that resolves
         # into the namespace is refused as surely as a direct add.
-        return project_identity(canonical.relative_to(project).as_posix()), None
+        return project_identity(_portable(canonical.relative_to(project))), None
 
     parent = canonical.parent
     for ancestor in (parent, *parent.parents):
         key = root_key(ancestor)
         if key in registered_roots:
-            return external_identity(key, canonical.relative_to(ancestor).as_posix()), None
+            return external_identity(key, _portable(canonical.relative_to(ancestor))), None
 
     root = preferred_root.resolve(strict=True) if preferred_root is not None else parent
     if not canonical.is_relative_to(root):
@@ -184,7 +210,7 @@ def source_identity(source: Path, project_dir: Path, registered_roots: set[str],
         # canonical target to its own directory instead of losing that source.
         root = parent
     key = root_key(root)
-    identity = external_identity(key, canonical.relative_to(root).as_posix())
+    identity = external_identity(key, _portable(canonical.relative_to(root)))
     return identity, (key, root.name or "external")
 
 

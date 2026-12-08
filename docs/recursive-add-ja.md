@@ -79,6 +79,11 @@ ignore file自体は取り込まれません。
   います。常にskipし、その配下をsource rootにする指定は拒否し、配下のfileを単独で追加すると
   `source_identity_reserved_path`で拒否します。`mrag init`がREADMEを置き、ディレクトリが
   無い場合は書き込みを伴う次の`add`が作り直します。
+- Linux と macOS では名前に使える`\`を含むfile名・ディレクトリ名(`a\b.md`)は、
+  単独でも再帰の追加の中でも`source_identity_not_portable`で拒否します(再帰の追加では
+  ほかのfileは追加します)。mragはどのOSでも`\`をpathの区切りとして読むので、そのままでは
+  `a/b.md`と同じidentityになり、その文書を置き換えてしまいます。追加するにはfile名を
+  変えてください。
 - projectがrootに自分のために置いているものも、常に黙ってskipします: `mrag.yaml`、
   `kb_information.yaml`、`mrag.db`(と並びの`mrag.db-*`)、ディレクトリの`profiles/`・
   `qdrant/`・`logs/`・`cache/`です。文書を置いているディレクトリがそのままprojectでも
