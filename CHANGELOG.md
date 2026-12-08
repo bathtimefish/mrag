@@ -7,6 +7,21 @@ kept; the repository history is the record for those releases.
 
 ---
 
+## 1.7.8 — 2026-12-08
+
+### Fixed
+
+- **A negated Dify condition over several fields excludes what it names.**
+  A `metadata_condition` whose `name` lists several fields held whenever any
+  one of them satisfied the comparison, the negations included, so
+  `{"name": ["document_id", "source"], "comparison_operator": "is not",
+  "value": "doc-1"}` let through the record whose `document_id` is `doc-1`,
+  because its `source` is not. `not contains`, `is not` and `empty` now hold
+  only when every listed field satisfies them — the exact complement of
+  `contains`, `is` and `not empty`, which still hold when any field does — so
+  a condition and its negation split the records between them. A condition
+  naming one field, which is what Dify itself sends, reads as before.
+
 ## 1.7.7 — 2026-11-28
 
 ### Fixed

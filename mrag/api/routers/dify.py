@@ -98,6 +98,26 @@ def _compile_filter(raw: Any) -> tuple[str, list[tuple[list[str], str, str]]] | 
     return logical, clauses
 
 
+# The negations of `contains`, `is` and `not empty`. A condition naming several
+# fields asks about a value that may be recorded under any of them: a comparison
+# holds when any named field satisfies it, and its negation only when every
+# named field does, so a condition and its negation split the records. With
+# "any" for the negation too, `is not doc-1` over document_id and source let
+# through the record whose document_id is doc-1, because its source is not.
+_NEGATIONS = {"not contains", "is not", "empty"}
+
+
+def _field_admits(op: str, field: str, value: str) -> bool:
+    return (op == "contains" and value in field or
+            op == "not contains" and value not in field or
+            op == "start with" and field.startswith(value) or
+            op == "end with" and field.endswith(value) or
+            op == "is" and field == value or
+            op == "is not" and field != value or
+            op == "empty" and not field or
+            op == "not empty" and bool(field))
+
+
 def _filter_admits(compiled, metadata: dict[str, str]) -> bool:
     if compiled is None:
         return True
@@ -105,18 +125,8 @@ def _filter_admits(compiled, metadata: dict[str, str]) -> bool:
 
     def matches(clause) -> bool:
         names, op, value = clause
-        for name in names:
-            field = metadata[name]
-            if (op == "contains" and value in field or
-                op == "not contains" and value not in field or
-                op == "start with" and field.startswith(value) or
-                op == "end with" and field.endswith(value) or
-                op == "is" and field == value or
-                op == "is not" and field != value or
-                op == "empty" and not field or
-                op == "not empty" and bool(field)):
-                return True
-        return False
+        combine = all if op in _NEGATIONS else any
+        return combine(_field_admits(op, metadata[name], value) for name in names)
 
     return (all if logical == "and" else any)(matches(c) for c in clauses)
 

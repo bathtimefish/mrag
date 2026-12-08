@@ -68,7 +68,7 @@ Content-Type: application/json
 - **`query`** — 検索クエリ文字列。フィールドそのものが欠落すると 422。空文字は受け付けますが、実用上は検索結果が空になりやすいので呼び出し側で弾くことを推奨します
 - **`retrieval_setting.top_k`** — 返す最大件数（`1` 以上 `100` 以下）
 - **`retrieval_setting.score_threshold`** — 正規化後スコアの下限（`0.0`〜`1.0`）。**未満のレコードは返却から除外**されます
-- **`metadata_condition`** — `and` / `or` の条件群を適用します。対象は `document_id`、`source`、`chunk_id`、`heading_path` の4項目で、文字列演算子 `contains`、`not contains`、`start with`、`end with`、`is`、`is not`、`empty`、`not empty` に対応します。名前は文字列または文字列配列です（配列の場合はいずれかが一致すれば成立）。非対応の条件は HTTP 400 / `error_code: 4001` を返します。条件がある場合は `top_k` の4倍まで候補を取得してから絞り込み、一致したものを最大 `top_k` 件返します。
+- **`metadata_condition`** — `and` / `or` の条件群を適用します。対象は `document_id`、`source`、`chunk_id`、`heading_path` の4項目で、文字列演算子 `contains`、`not contains`、`start with`、`end with`、`is`、`is not`、`empty`、`not empty` に対応します。名前は文字列または文字列配列です。配列は「値がどの項目に記録されていてもよい」という問いで、`contains`、`start with`、`end with`、`is`、`not empty` は配列のいずれかが満たせば成立し、その否定の `not contains`、`is not`、`empty` は配列のすべてが満たすときだけ成立します（`document_id` と `source` にかけた `is not` は、どちらかにその値を持つレコードを除きます）。Dify 自身は1つの条件に名前を1つだけ送ります。非対応の条件は HTTP 400 / `error_code: 4001` を返します。条件がある場合は `top_k` の4倍まで候補を取得してから絞り込み、一致したものを最大 `top_k` 件返します。
 
 
 ## レスポンス形式

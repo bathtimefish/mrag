@@ -283,6 +283,63 @@ def test_dify_rejects_unsupported_filter(dify_client):
     assert resp.json()["error_code"] == 4001
 
 
+def _admits(names, op, value, metadata):
+    from mrag.api.routers.dify import _compile_filter, _filter_admits
+    condition = {"name": names, "comparison_operator": op}
+    if value is not None:
+        condition["value"] = value
+    return _filter_admits(_compile_filter({"conditions": [condition]}), metadata)
+
+
+def _metadata(document_id, source, heading_path):
+    return {"document_id": document_id, "source": source, "chunk_id": "c1", "heading_path": heading_path}
+
+
+def test_dify_negated_multi_field_condition_excludes_a_record_holding_the_value_in_any_field():
+    names = ["document_id", "source"]
+    assert not _admits(names, "is not", "doc-1", _metadata("doc-1", "handbook/onboarding.md", ""))
+    assert _admits(names, "is not", "doc-1", _metadata("doc-2", "handbook/onboarding.md", ""))
+    names = ["source", "heading_path"]
+    assert not _admits(names, "not contains", "draft", _metadata("d", "handbook/onboarding.md", "Intro > draft"))
+    assert _admits(names, "not contains", "draft", _metadata("d", "handbook/onboarding.md", "Intro"))
+    # One named field holds a value, so the value is not empty.
+    assert not _admits(names, "empty", None, _metadata("d", "handbook/onboarding.md", ""))
+
+
+def test_dify_a_comparison_and_its_negation_split_the_records_whatever_fields_they_name():
+    records = [
+        _metadata("doc-1", "handbook/onboarding.md", "Intro > draft"),
+        _metadata("doc-2", "doc-1", ""),
+        _metadata("doc-1", "doc-1", "doc-1"),
+        _metadata("doc-3", "notes/travel.md", ""),
+    ]
+    pairs = [("contains", "not contains", "doc-1"), ("is", "is not", "doc-1"), ("not empty", "empty", None)]
+    for positive, negative, value in pairs:
+        for names in (["heading_path"], ["document_id", "source"], ["document_id", "source", "heading_path"]):
+            for record in records:
+                assert _admits(names, positive, value, record) != _admits(names, negative, value, record), (
+                    positive, negative, names, record)
+
+
+def test_dify_negated_multi_field_condition_is_applied_on_the_route(dify_client, monkeypatch):
+    import mrag.api.routers.dify as router
+    results = [
+        SimpleNamespace(document_id="doc-1", chunk_id="c1", content="first", score=0.9, metadata={}),
+        SimpleNamespace(document_id="doc-2", chunk_id="c2", content="second", score=0.8, metadata={}),
+    ]
+    monkeypatch.setattr(router, "run_retrieval", lambda **_: SimpleNamespace(results=results, reranked=False))
+    monkeypatch.setattr(router, "fetch_filename_map", lambda *_: {"doc-1": "one.md", "doc-2": "two.md"})
+    resp = dify_client.client.post("/retrieval", json={
+        "knowledge_id": dify_client.config.knowledge_id,
+        "query": "notes", "retrieval_setting": {"top_k": 2},
+        "metadata_condition": {"conditions": [
+            {"name": ["document_id", "source"], "comparison_operator": "is not", "value": "doc-1"}
+        ]},
+    })
+    assert resp.status_code == 200
+    assert [r["content"] for r in resp.json()["records"]] == ["second"]
+
+
 # ---------------------------------------------------------------------------
 # POST /retrieval — error cases
 # ---------------------------------------------------------------------------
