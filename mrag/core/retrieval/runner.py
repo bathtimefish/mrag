@@ -1,7 +1,7 @@
 """Shared retrieval runner for CLI, API, and MCP adapters."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Callable
 
@@ -49,6 +49,37 @@ def fetch_filename_map(db_path: Path, results: list[RetrievalResult]) -> dict[st
     finally:
         conn.close()
     return {r["id"]: r["filename"] for r in rows}
+
+
+def _reranker_passage(result: RetrievalResult, filename: str | None) -> str:
+    """The text a reranker scores `result` by: the document's name (its filename
+    without the extension), the heading path, then the content.
+
+    The content alone rarely says which document or section it belongs to, so a
+    query that names one scored the right chunk no higher than its look-alikes.
+    """
+    name = (filename or "").rpartition(".")[0] or (filename or "")
+    heading = result.metadata.get("heading_path_text") or ""
+    lines = [part.strip() for part in (name, heading) if part.strip()]
+    return "\n".join([*lines, result.content])
+
+
+def rerank_results(
+    reranker, query: str, results: list[RetrievalResult], db_path: Path
+) -> list[RetrievalResult]:
+    """Rerank `results` on their passages (see `_reranker_passage`).
+
+    The passage reaches the reranker only: every result returned carries its own
+    content.
+    """
+    filenames = fetch_filename_map(db_path, results)
+    content = {r.chunk_id: r.content for r in results}
+    passages = [
+        replace(r, content=_reranker_passage(r, filenames.get(r.document_id))) for r in results
+    ]
+    return [
+        replace(r, content=content[r.chunk_id]) for r in reranker.rerank(query, passages)
+    ]
 
 
 def embedding_provider_key(profile: ProfileConfig) -> tuple:
@@ -209,7 +240,7 @@ def run_retrieval(
 
     reranked = False
     if use_rerank and results:
-        results = active_reranker.rerank(query, results)[:effective_top_k]
+        results = rerank_results(active_reranker, query, results, db_path)[:effective_top_k]
         reranked = True
 
     return RetrievalRun(
@@ -224,4 +255,4 @@ def run_retrieval(
     )
 
 
-__all__ = ["RetrievalRun", "fetch_filename_map", "run_retrieval"]
+__all__ = ["RetrievalRun", "fetch_filename_map", "rerank_results", "run_retrieval"]

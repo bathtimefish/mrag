@@ -22,6 +22,7 @@ from mrag.core.embedding.ollama import OllamaEmbeddingProvider
 from mrag.core.retrieval.base import RetrievalResult
 from mrag.core.retrieval.hybrid import hybrid_search
 from mrag.core.retrieval.keyword import keyword_search
+from mrag.core.retrieval.runner import rerank_results
 from mrag.core.retrieval.vector import vector_search
 from mrag.db.connection import find_db, open_connection
 from mrag.db.qdrant import make_client, normalize_name
@@ -142,7 +143,7 @@ def _run_search(
     if use_rerank and results:
         from mrag.core.reranking import get_reranker
         reranker = get_reranker(prof.rerank)
-        results = reranker.rerank(query, results)[:top_k]
+        results = rerank_results(reranker, query, results, db_path)[:top_k]
         reranked = True
     else:
         results = results[:top_k]

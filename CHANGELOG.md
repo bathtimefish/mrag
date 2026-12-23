@@ -7,6 +7,26 @@ kept; the repository history is the record for those releases.
 
 ---
 
+## 1.8.0 — 2026-12-23
+
+### Changed
+
+- **The reranker reads the document's name and heading path, not the chunk
+  body alone.** With `rerank.enabled: true`, the CrossEncoder scored each
+  candidate by its body, which rarely says which document or section it belongs
+  to, so a query that names one could lose the right result to the same words
+  in another document. Each candidate is now scored as its filename without the
+  extension, its heading path when it has one, and its body. On 150 questions
+  over a set of business documents (`hybrid`, `top_n` 30), 37 questions ranked an
+  answer document higher than before and 4 lower; first places went from 82 to
+  114. Among the 50 that name a document only, reranking used to lower first
+  places from 22 to 10 and now raises them to 33; the 50 that ask by content
+  alone hardly move (1 up, 3 down). The time per search does not change. This
+  applies to `search`, `eval`, `serve` and `mcp`. Scores and the order of
+  reranked results change, so review a `score_threshold` tuned with reranking
+  on. The `content` of a result, searches without reranking and the index do
+  not change, and no re-indexing is needed.
+
 ## 1.7.9 — 2026-12-08
 
 ### Fixed

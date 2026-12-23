@@ -170,6 +170,88 @@ class TestSearchNoRerank:
 
 
 # ---------------------------------------------------------------------------
+# What the reranker reads: document name, heading path, content
+# ---------------------------------------------------------------------------
+
+class _RecordingReranker:
+    """Keeps the passages it was given and returns them in reverse order."""
+
+    def __init__(self):
+        self.passages: list[str] = []
+
+    def rerank(self, query, results):
+        self.passages = [r.content for r in results]
+        return list(reversed(results))
+
+
+class TestRerankerPassage:
+    @pytest.mark.parametrize(
+        ("filename", "heading", "expected"),
+        [
+            ("Library rules.v2.md", "Loans > Renewal", "Library rules.v2\nLoans > Renewal\nbody"),
+            ("Library rules.md", "", "Library rules\nbody"),
+            ("README", None, "README\nbody"),
+            (None, "Loans", "Loans\nbody"),
+            (None, None, "body"),
+        ],
+    )
+    def test_passage(self, filename, heading, expected):
+        from mrag.core.retrieval.runner import _reranker_passage
+
+        result = _r("c1", 0.5, content="body")
+        if heading is not None:
+            result.metadata["heading_path_text"] = heading
+        assert _reranker_passage(result, filename) == expected
+
+    def test_results_keep_their_content_in_the_reranked_order(self, indexed_project):
+        from mrag.core.retrieval.runner import rerank_results
+
+        results = [_r("c1", 0.9, content="first"), _r("c2", 0.8, content="second")]
+        for r in results:
+            r.metadata["heading_path_text"] = "Loans"
+        reranker = _RecordingReranker()
+        reranked = rerank_results(reranker, "query", results, indexed_project.db_path)
+        assert reranker.passages == ["Loans\nfirst", "Loans\nsecond"]
+        assert [(r.chunk_id, r.content) for r in reranked] == [("c2", "second"), ("c1", "first")]
+        assert [r.content for r in results] == ["first", "second"]  # the input is not changed
+
+    def test_search_gives_the_reranker_the_document_name(self, indexed_project, sample_txt):
+        reranker = _RecordingReranker()
+        client = _make_api_client(indexed_project, reranker=reranker)
+        with client:
+            resp = client.post(
+                "/api/v1/retrieve",
+                json={"query": "Hello", "strategy": "keyword", "top_k": 3},
+            )
+        returned = resp.json()["results"]
+        assert returned
+        assert all(p.startswith(f"{sample_txt.stem}\n") for p in reranker.passages)
+        assert not any(r["content"].startswith(f"{sample_txt.stem}\n") for r in returned)
+
+    def test_eval_gives_the_reranker_the_document_name(
+        self, indexed_project, sample_txt, monkeypatch
+    ):
+        from mrag.cli.eval import _run_search
+
+        profile = indexed_project.project_dir / "profiles" / "default.yaml"
+        text = profile.read_text(encoding="utf-8")
+        before, after = text.split("\nrerank:", 1)
+        profile.write_text(
+            before + "\nrerank:" + after.replace("enabled: false", "enabled: true", 1),
+            encoding="utf-8",
+        )
+        reranker = _RecordingReranker()
+        monkeypatch.setattr("mrag.core.reranking.get_reranker", lambda config: reranker)
+        results, _, reranked = _run_search(
+            "Hello", "default", indexed_project.project_dir, indexed_project.config,
+            3, "keyword", False,
+        )
+        assert reranked and results
+        assert all(p.startswith(f"{sample_txt.stem}\n") for p in reranker.passages)
+        assert not any(r.content.startswith(f"{sample_txt.stem}\n") for r in results)
+
+
+# ---------------------------------------------------------------------------
 # API: reranker in app.state
 # ---------------------------------------------------------------------------
 
