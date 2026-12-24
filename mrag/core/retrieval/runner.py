@@ -59,8 +59,8 @@ def _reranker_passage(result: RetrievalResult, filename: str | None) -> str:
     The content alone rarely says which document or section it belongs to, so a
     query that names one scored the right chunk no higher than its look-alikes.
     """
-    # The part before the last dot, as MRAG Plus names a document: `a.b.md` is
-    # `a.b`, `README` is `README`, and `.md` has no name.
+    # The part before the last dot: `a.b.md` is `a.b`, `README` is `README`,
+    # and `.md` has no name.
     name = (filename or "").rsplit(".", 1)[0]
     heading = result.metadata.get("heading_path_text") or ""
     lines = [part.strip() for part in (name, heading) if part.strip()]

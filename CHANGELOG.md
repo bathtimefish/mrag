@@ -13,7 +13,7 @@ kept; the repository history is the record for those releases.
 
 - **A file named with an extension only, such as `.md`, gives the reranker no
   document name.** 1.8.0 passed the whole filename as the name. The name is now
-  the part before the last dot everywhere, as in MRAG Plus: `a.b.md` is `a.b`,
+  the part before the last dot everywhere: `a.b.md` is `a.b`,
   `README` is `README`, and `.md` has none.
 
 ### Documentation
@@ -39,7 +39,7 @@ kept; the repository history is the record for those releases.
   to, so a query that names one could lose the right result to the same words
   in another document. Each candidate is now scored as its filename without the
   extension, its heading path when it has one, and its body. On 150 questions
-  over a set of business documents (`hybrid`, `top_n` 30), 37 questions ranked an
+  over a corpus (`hybrid`, `top_n` 30), 37 questions ranked an
   answer document higher than before and 4 lower; first places went from 82 to
   114. Among the 50 that name a document only, reranking used to lower first
   places from 22 to 10 and now raises them to 33; the 50 that ask by content
