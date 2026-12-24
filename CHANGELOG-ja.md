@@ -172,7 +172,7 @@ mragの主要な変更点を記録します。0.24.0より前のエントリは�
   `partial`・exit 3で監査logを書きます。`new_revision`は`false`になります。
 - 失敗した実行とpartialの実行の人向け出力はerrorだけです。「Updated」「Rebound」の
   見出しも「Run again with --apply」も出しません。partialでは、失敗より前の段は残した
-  ことを添えます。MRAG Plusが先に同じ変更をしました。
+  ことを添えます。
 
 ### アップグレード時の注意
 
@@ -532,7 +532,7 @@ mragの主要な変更点を記録します。0.24.0より前のエントリは�
   `augmentation.failure_policy` に従い、既定では context なしで保存されて
   augmentation fallback として数えられ、その理由に prompt のトークン数が
   示されます。この拒否では抜粋を短くしません。新規プロジェクトの既定値
-  (`chunk_size` 800、窓 16,384)では、日本語の業務文書 9,688 チャンクで測った
+  (`chunk_size` 800、窓 16,384)では、日本語のコーパス 9,688 チャンクで測った
   最長の prompt は 6,957 トークンで、既定のプロジェクトは影響を受けません。
   窓を下げた場合、`chunk_size` を大きくした場合、`chunk_size` より長い表の行
   (表は行の途中では切られません)がある場合は超えることがあります。窓を設定
@@ -835,7 +835,7 @@ fixture で固定しました。さらに、文書の事実と、それが生む
 - **サーバーがcontextual promptを大きすぎるとして拒否しても抜粋を短くせず、chunkが
   rawになっていた問題**。prompt内の文書抜粋は8,000文字で打ち切りますが、
   サーバーはtoken数で拒否し、受け付ける量はそのbatch sizeで決まります。Ollamaの背後の
-  llama.cpp serverは、上限よりずっと短い日本語の業務文書に対して
+  llama.cpp serverは、上限よりずっと短い日本語の文書に対して
   `input (2123 tokens) is too large to process. increase the physical batch size
   (current batch size: 2048)` を返しました。llama.cppはこれをserver errorとして報告し、
   `ollama_post` はHTTP 500を一時的な障害とみなすため、同じpromptがbackoff付きで
