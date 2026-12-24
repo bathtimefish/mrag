@@ -19,6 +19,8 @@ from mrag.core.retrieval.compound import (
     compound_phrase_expression,
     compound_runs,
     query_terms,
+    document_name,
+    holds_term,
     reorder_order,
     segmentable_text,
     term_phrase,
@@ -146,6 +148,25 @@ def test_equal_chunks_keep_the_order_they_came_in():
     assert _order([["延長"]], [], [1.0], ["延長 一", "延長 二", "延長 三"]) == [0, 1, 2]
 
 
+def test_a_documents_name_is_its_filename_before_the_last_dot_normalized():
+    assert document_name("lending.v2.md") == "lending.v2"
+    assert document_name("README") == "README"
+    assert document_name(None) == ""
+    assert document_name(".md") == ""
+    assert document_name(" .txt") == ""
+    # A name stored decomposed or full-width is composed.
+    assert document_name("カ\u3099イト\u3099２.md") == "ガイド2"
+
+
+def test_a_term_is_held_side_by_side_and_in_order():
+    tokens = "貸出 期間 の 延長".split()
+    assert holds_term(tokens, ["貸出", "期間"])
+    assert holds_term(tokens, ["延長"])
+    assert not holds_term(tokens, ["期間", "貸出"])
+    assert not holds_term(tokens, ["貸出", "延長"])
+    assert not holds_term([], ["延長"])
+
+
 def test_reordering_refuses_mismatched_inputs():
     with pytest.raises(ValueError):
         reorder_order([["延長"]], [], [], [["延長"]], ["延長"], 5)
@@ -155,13 +176,25 @@ class _CountingConnection:
     """Answers the two kinds of count `_reordered_rows` asks for, and keeps the
     statements. Segments text at its spaces, as a tokenizer stand-in."""
 
-    def __init__(self, total: int, held: dict[str, int]):
+    def __init__(self, total: int, held: dict[str, int], documents=None, filenames=None):
         self.total, self.held, self.asked = total, held, []
+        # Chunks per document, and each document's filename.
+        self.documents, self.filenames = documents or {}, filenames or {}
+        # Chunks whose text holds a phrase, per document.
+        self.held_by_document: dict[str, dict[str, int]] = {}
 
     def execute(self, sql: str, parameters=()):
         answer = MagicMock()
         if "vaporetto_split" in sql:
             answer.fetchone.return_value = (parameters[0],)
+        elif "MATCH" in sql and "GROUP BY document_id" in sql:
+            self.asked.append((sql, tuple(parameters[1:])))
+            answer.fetchall.return_value = list(self.held_by_document.get(parameters[0], {}).items())
+        elif "GROUP BY document_id" in sql:
+            self.asked.append((sql, tuple(parameters)))
+            answer.fetchall.return_value = list(self.documents.items())
+        elif "FROM documents" in sql:
+            answer.fetchall.return_value = [(d, self.filenames[d]) for d in parameters]
         elif "MATCH" in sql:
             self.asked.append((sql, tuple(parameters[1:])))
             answer.fetchone.return_value = (self.held[parameters[0]],)
@@ -171,29 +204,98 @@ class _CountingConnection:
         return answer
 
 
-def test_rarity_is_counted_over_the_knowledge_base_and_profile_searched():
+def _reordered(conn, question_pieces, rows, contents, names=None):
     from mrag.core.retrieval.keyword import _reordered_rows
 
+    cleaned = " / ".join(" ".join(piece) for piece in question_pieces)
+    pieces = [piece for part in question_pieces for piece in (part, ["/"])][:-1]
+    ordered = _reordered_rows(conn, cleaned, pieces, rows, contents, names or {}, "kb", "p", len(rows))
+    return [row["chunk_id"] for row in ordered]
+
+
+def test_rarity_is_counted_over_the_knowledge_base_and_profile_searched():
     # `回数` is rare and `延長` common among 100 chunks, so the chunk holding
     # the rare word outranks the one holding the common one.
     conn = _CountingConnection(100, {'("延長")': 90, '("回数")': 2})
     rows = [{"chunk_id": "common"}, {"chunk_id": "rare"}]
     contents = {"common": "延長 する", "rare": "回数 は"}
-    ordered = _reordered_rows(conn, "延長 / 回数", [["延長"], ["/"], ["回数"]], rows, contents, "kb", "p", 2)
-    assert [row["chunk_id"] for row in ordered] == ["rare", "common"]
+    assert _reordered(conn, [["延長"], ["回数"]], rows, contents) == ["rare", "common"]
 
     # Every count is asked of the one knowledge base and profile: the table
     # holds the whole project's rows.
-    assert len(conn.asked) == 3
+    assert len(conn.asked) == 4
     for sql, parameters in conn.asked:
         assert parameters == ("kb", "p")
         assert "knowledge_id=? AND profile_name=?" in sql
 
     # The same chunks where the words are equally common keep BM25's order.
     conn = _CountingConnection(100, {'("延長")': 50, '("回数")': 50})
-    ordered = _reordered_rows(conn, "延長 / 回数", [["延長"], ["/"], ["回数"]], rows, contents, "kb", "p", 2)
-    assert [row["chunk_id"] for row in ordered] == ["common", "rare"]
-    assert [row["chunk_id"] for row in ordered[:1]] == ["common"]
+    assert _reordered(conn, [["延長"], ["回数"]], rows, contents) == ["common", "rare"]
+
+
+def test_a_word_in_the_documents_name_counts_for_the_chunk():
+    conn = _CountingConnection(100, {'("規則")': 0, '("延長")': 50})
+    rows = [{"chunk_id": "other"}, {"chunk_id": "answer"}]
+    contents = {"other": "延長 コード の 延長", "answer": "延長 は 一 回"}
+    # Scored by their own text, both hold `延長` alone and keep BM25's order.
+    assert _reordered(conn, [["規則"], ["延長"]], rows, contents) == ["other", "answer"]
+    # Under its document's name, the second holds the question's other word.
+    names = {"other": "備品", "answer": "規則"}
+    assert _reordered(conn, [["規則"], ["延長"]], rows, contents, names) == ["answer", "other"]
+
+
+def test_the_name_is_segmented_apart_from_the_chunk():
+    """The stand-in tokenizer cuts at spaces, so a name and a chunk joined into
+    one text would run the name's last word into the chunk's first."""
+    conn = _CountingConnection(100, {'("規則")': 0, '("延長")': 50})
+    rows = [{"chunk_id": "other"}, {"chunk_id": "answer"}]
+    contents = {"other": "延長 する", "answer": "集 の 延長"}
+    names = {"other": "備品", "answer": "規則"}
+    # `規則` then `集`: two segments, not the one word `規則集`.
+    assert _reordered(conn, [["規則"], ["延長"]], rows, contents, names) == ["answer", "other"]
+
+
+def test_a_name_in_capitals_is_found_letter_for_letter():
+    """The tokenizer lowercases, so the question's compound is `iso`. Both
+    chunks hold both words, one with `ISO` in its text and one in its name;
+    the name's line is lowercased before the compound is looked for, and the
+    chunk's text is compared as stored."""
+
+    class Lowering(_CountingConnection):
+        def execute(self, sql, parameters=()):
+            if "vaporetto_split" in sql:
+                answer = MagicMock()
+                answer.fetchone.return_value = (parameters[0].lower(),)
+                return answer
+            return super().execute(sql, parameters)
+
+    conn = Lowering(100, {'("iso")': 10, '("延長")': 10})
+    rows = [{"chunk_id": "text"}, {"chunk_id": "named"}]
+    contents = {"text": "ISO の 延長", "named": "延長"}
+    assert _reordered(conn, [["iso"], ["延長"]], rows, contents, {"named": "ISO"}) == ["named", "text"]
+
+
+def test_a_word_of_many_filenames_is_not_taken_for_a_rare_one():
+    # No chunk's text holds `手引`, but 90 of the 100 chunks sit under a
+    # document named with it. Counted by the text alone it would be the rarest
+    # word of the question and outweigh `延長`, which 5 chunks hold.
+    held = {'("手引")': 0, '("延長")': 5}
+    documents = {"d1": 90, "d2": 10}
+    filenames = {"d1": "手引.md", "d2": "規則.md"}
+    rows = [{"chunk_id": "named"}, {"chunk_id": "holds"}]
+    contents = {"named": "本文", "holds": "延長 は 一 回"}
+    names = {"named": "手引", "holds": "規則"}
+    conn = _CountingConnection(100, held, documents, filenames)
+    assert _reordered(conn, [["手引"], ["延長"]], rows, contents, names) == ["holds", "named"]
+    # A chunk that holds the word in its text and sits under a name that holds
+    # it is counted once. `d1`'s 10 chunks all do: `手引` is held by 10 chunks,
+    # rarer than `延長` with 15, and not by 20.
+    conn = _CountingConnection(100, {'("延長")': 15}, {"d1": 10, "d2": 90}, filenames)
+    conn.held_by_document = {'("手引")': {"d1": 10}}
+    assert _reordered(conn, [["手引"], ["延長"]], rows, contents, names) == ["named", "holds"]
+    # Were the filenames not counted, the name alone would win.
+    conn = _CountingConnection(100, held)
+    assert _reordered(conn, [["手引"], ["延長"]], rows, contents, names) == ["named", "holds"]
 
 
 # ---------------------------------------------------------------------------
@@ -346,6 +448,62 @@ def test_a_question_no_chunk_holds_whole_is_read_as_its_compounds(library):
     assert sorted(r.chunk_id for r in reordered) == sorted(r.chunk_id for r in unordered)
     # A result keeps its own BM25 score; only the order changes.
     assert {r.chunk_id: r.score for r in reordered} == {r.chunk_id: r.score for r in unordered}
+
+
+def test_the_reordering_reads_the_documents_name(tmp_path, monkeypatch):
+    """Three documents hold the same sentence, and the question names one of
+    them: their own text cannot tell them apart, and the name does."""
+    from mrag.config.project import load_project_config
+    from mrag.core.indexing.pipeline import run_index
+    from mrag.core.retrieval.keyword import xhybrid_keyword_search
+    from mrag.db.tokenizer import VaporettoLibraryAmbiguityError, find_vaporetto_lib
+
+    try:
+        lib = find_vaporetto_lib()
+    except VaporettoLibraryAmbiguityError:
+        lib = None
+    if lib is None:
+        pytest.skip("the sqlite-vaporetto library is not installed")
+    monkeypatch.chdir(tmp_path)
+    runner.invoke(app, ["init", "--name", "branches", "--non-interactive"], catch_exceptions=False)
+    project_dir = tmp_path / "branches"
+    monkeypatch.chdir(project_dir)
+    config = load_project_config(project_dir)
+    if config.fts_tokenizer != "vaporetto":
+        pytest.skip("this environment cannot run the sqlite-vaporetto library")
+    source = tmp_path / "source"
+    source.mkdir()
+    sentence = "予約が入っていなければ、窓口で申し込むと延長できる。\n"
+    # A closing day sets the three files apart, so none is taken for a copy.
+    closed = {"本館.md": "月曜は休み。", "分館.md": "火曜は休み。", "移動図書館.md": "水曜は休み。"}
+    for name, day in closed.items():
+        (source / name).write_text(sentence + day + "\n", encoding="utf-8")
+    runner.invoke(app, ["add", str(source), "--recursive"], catch_exceptions=False)
+    run_index(
+        project_dir=project_dir, config=config, profile_name="default",
+        embedding_provider=FakeEmbeddingProvider(), qdrant_client=_fake_qdrant_client(),
+    )
+    db_path = find_db(project_dir)
+    conn = open_connection(db_path)
+    names = {
+        row["id"]: row["filename"]
+        for row in conn.execute(
+            "SELECT c.id, d.filename FROM chunks c JOIN documents d ON d.id = c.document_id"
+        )
+    }
+    conn.close()
+    assert sorted(names.values()) == ["分館.md", "本館.md", "移動図書館.md"]
+
+    def first(question):
+        results, arm = xhybrid_keyword_search(question, config.knowledge_id, "default", db_path)
+        assert arm == {"reading": "compound_phrases", "hits": 3}
+        # A result carries the chunk's own text, without the name.
+        assert all(result.content.startswith(sentence.strip()) for result in results)
+        return names[results[0].chunk_id]
+
+    assert first("分館の延長は何回まで認められていますか") == "分館.md"
+    assert first("本館の延長は何回まで認められていますか") == "本館.md"
+    assert first("移動図書館の延長は何回まで認められていますか") == "移動図書館.md"
 
 
 def test_the_arm_reorders_deeper_than_it_keeps(library):

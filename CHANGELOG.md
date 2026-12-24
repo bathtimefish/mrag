@@ -7,6 +7,27 @@ kept; the repository history is the record for those releases.
 
 ---
 
+## 1.9.1 — 2026-12-24
+
+### Changed
+
+- **`xhybrid` reorders its second reading with the document's name in view.**
+  A question that names a document has words that stand in the name and nowhere
+  in the chunk, and the reordering scored a chunk by its own text alone, so
+  those words counted for nothing. A chunk is now scored under its document's
+  name: the filename without its extension, NFKC normalized. The name is
+  segmented on its own, is matched without regard to case, and counts when a
+  word's rarity is worked out, so a word of many filenames is not taken for a
+  rare one. Against 1.9.0, without reranking: of 100 questions over a corpus
+  that name a document, the document that answers ranked higher for 19 and
+  lower for 2, and was first for 61 instead of 50; of the 50 over the same
+  corpus that ask by content alone it ranked lower for 2 and higher for none;
+  of 420 over three other corpora the passage that answers ranked higher for 9
+  and lower for 8. A search took about 0.01 seconds longer at the median. The
+  filename is used only to reorder what the second reading found. Results
+  still carry the chunk's own text; `hybrid`, searches that rerank and the
+  index do not change.
+
 ## 1.9.0 — 2026-12-24
 
 ### Added

@@ -8,6 +8,8 @@ from mrag.core.retrieval.compound import (
     compound_phrase_expression,
     compound_runs,
     query_terms,
+    document_name,
+    holds_term,
     reorder_order,
     segmentable_text,
     term_phrase,
@@ -218,6 +220,7 @@ def _reordered_rows(
     pieces: list[list[str]],
     rows: list,
     contents: dict[str, str],
+    names: dict[str, str],
     knowledge_id: str,
     profile_name: str,
     keep: int,
@@ -225,36 +228,118 @@ def _reordered_rows(
     """The second reading's rows, reordered by how much of the question each
     chunk holds (`compound.reorder_order`), the best `keep` of them.
 
+    A chunk is scored under its document's name (`compound.document_name`): a
+    question that names a document has words that stand in the name and
+    nowhere in the chunk. `contents` and `names` are each row's chunk text and
+    its document's name, by chunk ID. The name is segmented on its own and
+    its segments put before the chunk's: segmented as one text, the name's
+    last word was cut by whatever letters the chunk happened to begin with.
+    The name's line is lowercased where the compounds are looked for letter
+    for letter, because the tokenizer lowercases the question's segments; the
+    chunk's own text is compared as stored.
+
     A term's rarity is counted over this knowledge base and profile only: the
     FTS table is one for the whole project, and another profile's rows say
-    nothing about how rare a word is in the chunks being searched.
+    nothing about how rare a word is in the chunks being searched. The table
+    holds the chunks' text and not the names, so a chunk also counts as
+    holding a term when its document's name does; a word of many filenames
+    would otherwise pass for the rarest word of the question.
     """
     whole = segmentable_text(cleaned)
     segments = _vaporetto_segments(conn, whole) if whole else []
     runs, others = query_terms(
         compound_runs(pieces, JAPANESE_STOP_SEGMENTS), segments, JAPANESE_STOP_SEGMENTS
     )
+    terms = runs + [[segment] for segment in others]
     scope = (knowledge_id, profile_name)
     total = conn.execute(
         "SELECT count(*) FROM fts_chunks WHERE knowledge_id=? AND profile_name=?", scope
     ).fetchone()[0]
-    weights = [
-        term_weight(
-            total,
-            conn.execute(
+
+    name_tokens: dict[str, list[str]] = {}
+
+    def tokens_of_name(name: str) -> list[str]:
+        if name not in name_tokens:
+            text = segmentable_text(name)
+            name_tokens[name] = _vaporetto_segments(conn, text) if text else []
+        return name_tokens[name]
+
+    # Each named document with its name folded for a first look: a name can
+    # hold a term only if it holds the term's letters, so the tokenizer is
+    # asked about those names alone and not about every name on every search.
+    named: list[tuple[str, str, str]] = []
+    counts = dict(
+        (row[0], row[1])
+        for row in conn.execute(
+            "SELECT document_id, count(*) FROM fts_chunks "
+            "WHERE knowledge_id=? AND profile_name=? GROUP BY document_id",
+            scope,
+        ).fetchall()
+    )
+    for document_id, filename in _filenames(conn, set(counts)).items():
+        name = document_name(filename)
+        if name:
+            named.append((document_id, name, "".join(name.lower().split())))
+
+    weights = []
+    for term in terms:
+        # Every chunk of a document whose name holds the term, and the chunks
+        # of the other documents whose own text does.
+        letters = "".join(term)
+        by_name = {
+            document_id
+            for document_id, name, folded in named
+            if letters in folded and holds_term(tokens_of_name(name), term)
+        }
+        held = sum(counts[document_id] for document_id in by_name)
+        if by_name:
+            held += sum(
+                count
+                for document_id, count in conn.execute(
+                    "SELECT document_id, count(*) FROM fts_chunks "
+                    "WHERE fts_chunks MATCH ? AND knowledge_id=? AND profile_name=? "
+                    "GROUP BY document_id",
+                    (term_phrase(term), *scope),
+                ).fetchall()
+                if document_id not in by_name
+            )
+        else:
+            held += conn.execute(
                 "SELECT count(*) FROM fts_chunks "
                 "WHERE fts_chunks MATCH ? AND knowledge_id=? AND profile_name=?",
                 (term_phrase(term), *scope),
-            ).fetchone()[0],
-        )
-        for term in runs + [[segment] for segment in others]
-    ]
-    raws = [contents[row["chunk_id"]] for row in rows]
-    tokens = []
-    for raw in raws:
-        text = segmentable_text(raw)
-        tokens.append(_vaporetto_segments(conn, text) if text else [])
+            ).fetchone()[0]
+        weights.append(term_weight(total, held))
+
+    raws, tokens = [], []
+    for row in rows:
+        content = contents[row["chunk_id"]]
+        name = names.get(row["chunk_id"], "")
+        text = segmentable_text(content)
+        body = _vaporetto_segments(conn, text) if text else []
+        if name:
+            raws.append(name.lower() + "\n" + content)
+            tokens.append(tokens_of_name(name) + body)
+        else:
+            raws.append(content)
+            tokens.append(body)
     return [rows[index] for index in reorder_order(runs, others, weights, tokens, raws, keep)]
+
+
+def _filenames(conn, document_ids: set[str]) -> dict[str, str]:
+    """The filename of each document, by ID."""
+    if not document_ids:
+        return {}
+    found: dict[str, str] = {}
+    ids = sorted(document_ids)
+    for start in range(0, len(ids), 500):
+        batch = ids[start : start + 500]
+        rows = conn.execute(
+            "SELECT id, filename FROM documents WHERE id IN (%s)" % ",".join("?" * len(batch)),
+            batch,
+        ).fetchall()
+        found.update((row[0], row[1]) for row in rows)
+    return found
 
 
 def _xhybrid_rows(
@@ -289,10 +374,15 @@ def _xhybrid_rows(
         return rows[:top_k], "compound_phrases"
     chunks = fetch_chunks(db_path, [row["chunk_id"] for row in rows])
     rows = [row for row in rows if row["chunk_id"] in chunks]
+    filenames = _filenames(conn, {row["document_id"] for row in rows})
     contents = {chunk_id: chunk["content"] for chunk_id, chunk in chunks.items()}
+    names = {
+        chunk_id: document_name(filenames.get(chunk["document_id"]))
+        for chunk_id, chunk in chunks.items()
+    }
     return (
         _reordered_rows(
-            conn, cleaned, pieces, rows, contents, knowledge_id, profile_name, top_k
+            conn, cleaned, pieces, rows, contents, names, knowledge_id, profile_name, top_k
         ),
         "compound_phrases",
     )

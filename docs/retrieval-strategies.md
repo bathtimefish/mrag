@@ -165,7 +165,7 @@ How it works:
 
 1. The keyword side searches as `hybrid` does. **If that finds anything, the search is `hybrid`'s, result for result.**
 2. If it finds nothing, the question is read as its **compounds**: each run of kanji, katakana and Latin letters (`貸出期間`, `延長`), searched as a phrase, joined with OR. Particles, interrogatives, digits and symbols end a run, and so does a space the question was typed with.
-3. In a search that does not rerank, that second reading is fetched 50 deep (or `keyword_top_k`, if larger) and reordered by how much of the question each chunk holds — every compound and every other content word, weighted by how rare it is in this knowledge base and profile, plus the share of the compounds the chunk's text holds letter for letter. The best `keyword_top_k` go on. A search that reranks skips this: the reranker orders the shortlist itself.
+3. In a search that does not rerank, that second reading is fetched 50 deep (or `keyword_top_k`, if larger) and reordered by how much of the question each chunk holds — every compound and every other content word, weighted by how rare it is in this knowledge base and profile, plus the share of the compounds the chunk's text holds letter for letter. A chunk is scored under its document's name (the filename without its extension), so a word of the question that stands in the name and not in the chunk still counts. The best `keyword_top_k` go on. A search that reranks skips this: the reranker orders the shortlist itself.
 4. The vector side, the fusion and `top_k` are `hybrid`'s.
 
 Switching between `hybrid` and `xhybrid` needs no re-indexing. The response says which reading answered:
@@ -189,7 +189,7 @@ What it does not do:
 
 - A compound matches only where the index cut the text into the same pieces. vaporetto cuts a word by its neighbours, so the same letters inside a longer word can be cut differently and missed.
 - A word written in hiragana alone is not a compound, and an English question becomes one phrase per word, function words included — the second reading is made for Japanese.
-- It reads text. It does not look at a document's filename.
+- The two readings search the chunks' text. A document's filename is used only to reorder what the second reading found (since 1.9.1): a document whose chunks hold none of the question's words is not found by its name.
 
 
 ## `parent_child` — score on the child, return the parent
