@@ -161,6 +161,23 @@ def segmentable_text(text: str) -> str:
     return " ".join(unicodedata.normalize("NFKC", text).replace('"', " ").split())
 
 
+def document_name(filename: str | None) -> str:
+    """The name a document's chunks are scored under when the second reading
+    is reordered: the filename before its last dot, NFKC normalized, or the
+    empty string.
+
+    A file added on macOS keeps its name decomposed, and the question's
+    compounds are normalized, so the name as stored would match on one system
+    and not on another.
+    """
+    return unicodedata.normalize("NFKC", (filename or "").rsplit(".", 1)[0]).strip()
+
+
+def holds_term(tokens: list[str], term: list[str]) -> bool:
+    """Whether `tokens` hold `term`'s segments side by side, in order."""
+    return any(tokens[at : at + len(term)] == term for at in range(len(tokens) - len(term) + 1))
+
+
 def query_terms(
     runs: list[list[str]], segments: list[str], stop: frozenset[str]
 ) -> tuple[list[list[str]], list[str]]:
@@ -261,6 +278,8 @@ __all__ = [
     "compound_phrase_expression",
     "compound_runs",
     "query_terms",
+    "document_name",
+    "holds_term",
     "reorder_order",
     "segmentable_text",
     "term_phrase",
