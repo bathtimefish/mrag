@@ -40,7 +40,8 @@
   ],
   "filter_fields": [
     "all",
-    "statuses"
+    "statuses",
+    "names"
   ],
   "page_fields": [
     "limit",
@@ -440,8 +441,10 @@
       {
         "all": false,
         "statuses": [],
+        "names": [],
         "expect": {
           "filter_statuses": [],
+          "filter_names": [],
           "total": 3,
           "returned": 3,
           "order": [
@@ -454,8 +457,10 @@
       {
         "all": true,
         "statuses": [],
+        "names": [],
         "expect": {
           "filter_statuses": [],
+          "filter_names": [],
           "total": 5,
           "returned": 5,
           "order": [
@@ -473,11 +478,13 @@
           "ready",
           "error"
         ],
+        "names": [],
         "expect": {
           "filter_statuses": [
             "error",
             "ready"
           ],
+          "filter_names": [],
           "total": 5,
           "returned": 2,
           "order": [
@@ -491,10 +498,12 @@
         "statuses": [
           "indexed"
         ],
+        "names": [],
         "expect": {
           "filter_statuses": [
             "indexed"
           ],
+          "filter_names": [],
           "total": 3,
           "returned": 2,
           "order": [
@@ -508,14 +517,201 @@
         "statuses": [
           "pending"
         ],
+        "names": [],
         "expect": {
           "filter_statuses": [
             "pending"
           ],
+          "filter_names": [],
           "total": 3,
           "returned": 0,
           "order": []
         }
+      },
+      {
+        "all": false,
+        "statuses": [],
+        "names": [
+          "Y.MD"
+        ],
+        "expect": {
+          "filter_statuses": [],
+          "filter_names": [
+            "Y.MD"
+          ],
+          "total": 3,
+          "returned": 1,
+          "order": [
+            "doc-2"
+          ]
+        }
+      },
+      {
+        "all": true,
+        "statuses": [],
+        "names": [
+          "b",
+          "日本"
+        ],
+        "expect": {
+          "filter_statuses": [],
+          "filter_names": [
+            "b",
+            "日本"
+          ],
+          "total": 5,
+          "returned": 3,
+          "order": [
+            "doc-4",
+            "doc-1",
+            "doc-5"
+          ]
+        }
+      },
+      {
+        "all": true,
+        "statuses": [
+          "indexed"
+        ],
+        "names": [
+          "b"
+        ],
+        "expect": {
+          "filter_statuses": [
+            "indexed"
+          ],
+          "filter_names": [
+            "b"
+          ],
+          "total": 5,
+          "returned": 1,
+          "order": [
+            "doc-1"
+          ]
+        }
+      },
+      {
+        "all": false,
+        "statuses": [],
+        "names": [
+          " ｚ ",
+          "Z"
+        ],
+        "expect": {
+          "filter_statuses": [],
+          "filter_names": [
+            "ｚ"
+          ],
+          "total": 3,
+          "returned": 1,
+          "order": [
+            "doc-1"
+          ]
+        }
+      },
+      {
+        "all": true,
+        "statuses": [],
+        "names": [
+          "minutes"
+        ],
+        "expect": {
+          "filter_statuses": [],
+          "filter_names": [
+            "minutes"
+          ],
+          "total": 5,
+          "returned": 0,
+          "order": []
+        }
+      }
+    ]
+  },
+  "name_cases": {
+    "about": "How a name is compared: both sides after NFKC and lower-casing, with a final sigma read as a sigma and a dotted capital I read as i. Nothing else is folded. One case holds a name stored decomposed (a base letter and U+3099 for each voiced letter), and one asks with it.",
+    "cases": [
+      {
+        "names": [
+          "guide"
+        ],
+        "display_name": "docs/Guide.md",
+        "kept": true
+      },
+      {
+        "names": [
+          "ＧＵＩＤＥ"
+        ],
+        "display_name": "docs/guide.md",
+        "kept": true
+      },
+      {
+        "names": [
+          "ガイド"
+        ],
+        "display_name": "docs/ガイド.md",
+        "kept": true
+      },
+      {
+        "names": [
+          "ガイド"
+        ],
+        "display_name": "docs/ガイド.md",
+        "kept": true
+      },
+      {
+        "names": [
+          "ΣΟΦΙΑΣ"
+        ],
+        "display_name": "ΣΟΦΙΑΣΤΗΣ.md",
+        "kept": true
+      },
+      {
+        "names": [
+          "οδος"
+        ],
+        "display_name": "ΟΔΟΣ.md",
+        "kept": true
+      },
+      {
+        "names": [
+          "istanbul"
+        ],
+        "display_name": "İstanbul.md",
+        "kept": true
+      },
+      {
+        "names": [
+          "İSTANBUL"
+        ],
+        "display_name": "istanbul.md",
+        "kept": true
+      },
+      {
+        "names": [
+          "strasse"
+        ],
+        "display_name": "Straße.md",
+        "kept": false
+      },
+      {
+        "names": [
+          "minutes",
+          "guide"
+        ],
+        "display_name": "docs/guide.md",
+        "kept": true
+      },
+      {
+        "names": [
+          "minutes"
+        ],
+        "display_name": "docs/guide.md",
+        "kept": false
+      },
+      {
+        "names": [],
+        "display_name": "docs/guide.md",
+        "kept": true
       }
     ]
   },

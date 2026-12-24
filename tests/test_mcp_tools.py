@@ -3,6 +3,7 @@ from pathlib import Path
 import pytest
 
 from mrag.config.mcp import load_mcp_config, resolve_mcp_config
+from mrag.core.ingestion.inventory import InventoryError
 from mrag.config.project import load_project_config
 from mrag.mcp.tools import (
     McpToolContext,
@@ -80,6 +81,43 @@ def test_list_documents_tool(tmp_path: Path, monkeypatch):
 
     assert payload["total"] == 1
     assert payload["documents"][0]["filename"] == "manual.txt"
+    assert payload["filter"]["names"] == []
+
+    # `name` keeps the documents whose name holds any of the texts.
+    # The name is the row's `display_name`, compared whatever the case.
+    shown = payload["documents"][0]["display_name"]
+    kept = list_documents_tool(ctx, name=[shown.upper(), "minutes"])
+    assert (kept["total"], kept["returned"]) == (1, 1)
+    assert kept["filter"]["names"] == [shown.upper(), "minutes"]
+    dropped = list_documents_tool(ctx, name=["minutes"])
+    assert (dropped["total"], dropped["returned"], dropped["documents"]) == (1, 0, [])
+    with pytest.raises(InventoryError) as raised:
+        list_documents_tool(ctx, name=[" "])
+    assert raised.value.code == "document_name_filter_empty"
+
+
+def test_the_served_list_documents_tool_takes_name(tmp_path: Path, monkeypatch):
+    """The tool as a client calls it: `name` is advertised and reaches the listing."""
+    pytest.importorskip("mcp")
+    import asyncio
+    import json
+
+    from mrag.mcp.server import build_fastmcp
+
+    ctx = _seed_mcp_project(tmp_path, monkeypatch)
+    server = build_fastmcp(ctx.effective)
+    tools = {tool.name: tool for tool in asyncio.run(server.list_tools())}
+    assert "name" in tools["list_documents"].inputSchema["properties"]
+    assert "list_documents" in tools["search"].description
+
+    def call(arguments):
+        answer = asyncio.run(server.call_tool("list_documents", arguments))
+        blocks = answer[0] if isinstance(answer, tuple) else answer
+        return json.loads(blocks[0].text)
+
+    assert call({})["returned"] == 1
+    dropped = call({"name": ["minutes"]})
+    assert (dropped["total"], dropped["returned"], dropped["filter"]["names"]) == (1, 0, ["minutes"])
 
 
 def test_list_profiles_tool(tmp_path: Path, monkeypatch):

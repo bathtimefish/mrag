@@ -5,8 +5,10 @@
 `list_documents` returns exactly what Native API `GET /api/v1/documents`
 returns — the same envelope (`total`, `returned`, `page`), rows, statuses and
 ordering — and takes the same arguments: `profile`, `all`, `status` (a list of
-aggregate statuses), `limit` (1–500, default 100) and `offset`. Without `all`
-only extracted documents are listed. Legacy rows show `legacy_unbound` rather
+aggregate statuses), `name` (a list of texts a document's name may hold),
+`limit` (1–500, default 100) and `offset`. Without `all` only extracted
+documents are listed. To find documents by what they are called, give `name`
+here; `search` ranks passages, not names. Legacy rows show `legacy_unbound` rather
 than guessing their original path. See the [Native API](./native-api.md#list)
 for every field.
 
@@ -156,7 +158,7 @@ Parameters (only the first one listed for a tool is required):
 | Tool | Parameters |
 |---|---|
 | `search` | `query`; `profile` (default: the server's profile); `strategy` (default: `retrieval.strategy` of the MCP config if set, otherwise the selected profile's); `top_k` (default: `retrieval.top_k_default` if set, otherwise the selected profile's `retrieval.top_k`); `no_rerank` (default: `retrieval.no_rerank`). Under `xhybrid` the result also carries `keyword_arm` ([retrieval strategies](./retrieval-strategies.md)) |
-| `list_documents` | `profile`, `all`, `status`, `limit`, `offset` — all optional, described above |
+| `list_documents` | `profile`, `all`, `status`, `name`, `limit`, `offset` — all optional, described above |
 | `list_profiles` | none |
 | `inspect_document` | `document_id`; `profile` (limit the answer to one profile) |
 | `inspect_chunks` | `document_id`; `profile`; `limit` (default: every chunk); `offset` (default `0`); `show_content` and `show_context` (default `false`) |

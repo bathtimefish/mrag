@@ -13,10 +13,13 @@ import pytest
 
 from mrag.core.ingestion.inventory import (
     AGGREGATE_STATUSES,
-    InventoryQuery,
     _current_profile_hash,
     document_inventory,
+    InventoryError,
+    InventoryQuery,
     list_envelope,
+    name_admits,
+    parse_names,
 )
 from mrag.db.connection import open_connection
 
@@ -131,13 +134,63 @@ def test_every_shared_listing_case_filters_counts_and_orders_as_the_table_says(p
 
     for query in listing["queries"]:
         expect = query["expect"]
-        inventory = _rows(project, include_all=query["all"], statuses=set(query["statuses"]))
+        names = parse_names(query["names"])
+        inventory = _rows(project, include_all=query["all"], statuses=set(query["statuses"]), names=names)
         envelope = list_envelope(
-            inventory, InventoryQuery(include_all=query["all"], statuses=set(query["statuses"]))
+            inventory,
+            InventoryQuery(include_all=query["all"], statuses=set(query["statuses"]), names=names),
         )
         assert envelope["filter"]["statuses"] == expect["filter_statuses"], query
+        assert envelope["filter"]["names"] == expect["filter_names"], query
         assert (envelope["total"], envelope["returned"]) == (expect["total"], expect["returned"]), query
         assert [row["document_id"] for row in inventory["rows"]] == expect["order"], query
+
+
+@pytest.mark.parametrize("case", FIXTURE["name_cases"]["cases"], ids=lambda case: json.dumps(case))
+def test_every_shared_name_case_is_kept_or_dropped_as_the_table_says(case):
+    assert name_admits(parse_names(case["names"]), case["display_name"]) is case["kept"]
+
+
+def test_a_name_is_compared_whatever_its_case_width_or_composition():
+    # A name stored decomposed, as some file systems store it, is found by the
+    # composed text, and the other way round.
+    decomposed = "docs/カ\u3099イト\u3099２.md"
+    assert name_admits(["ガイド"], decomposed)
+    assert name_admits(["カ\u3099イト\u3099"], "docs/ガイド3.md")
+    assert name_admits(["ガイド2"], decomposed)
+    assert not name_admits(["ガイド2"], "docs/ガイド3.md")
+    assert name_admits(["ＩＳＯ"], "docs/iso-guide.md")
+    assert name_admits(["iso-guide"], "docs/ISO-Guide.md")
+    # The folder is part of the name; several names are alternatives.
+    assert name_admits(["docs/"], "docs/a.md")
+    assert name_admits(["minutes", "a.md"], "docs/a.md")
+    assert not name_admits(["minutes", "rules"], "docs/a.md")
+    # No name asked for keeps everything.
+    assert name_admits([], "docs/a.md")
+    assert name_admits(None, "docs/a.md")
+
+
+def test_names_are_trimmed_kept_once_and_never_empty():
+    assert parse_names([" Guide ", "guide", "ＧＵＩＤＥ", "rules"]) == ["Guide", "rules"]
+    assert parse_names(None) == []
+    assert parse_names([]) == []
+    for blank in ("", "   ", "\u3000"):
+        with pytest.raises(InventoryError) as raised:
+            parse_names(["guide", blank])
+        assert (raised.value.code, raised.value.http_status) == ("document_name_filter_empty", 400)
+
+
+def test_a_name_narrows_together_with_a_status_and_leaves_the_total(project):
+    current_hash = _current_profile_hash(project, PROFILE)
+    with sqlite3.connect(project / "mrag.db") as conn:
+        _insert(conn, current_hash, "doc-1", "docs/guide-a.md", {"source": "ready", "index": "indexed"})
+        _insert(conn, current_hash, "doc-2", "docs/guide-b.md", {"source": "ready", "index": "none"})
+        _insert(conn, current_hash, "doc-3", "docs/notes.md", {"source": "ready", "index": "none"})
+    ids = lambda **query: [row["document_id"] for row in _rows(project, **query)["rows"]]
+    assert ids(names=["GUIDE"]) == ["doc-1", "doc-2"]
+    assert ids(names=["guide"], statuses={"ready"}) == ["doc-2"]
+    assert ids(names=["minutes"]) == []
+    assert _rows(project, names=["minutes"])["total"] == 3
 
 
 @pytest.mark.parametrize("case", FIXTURE["page_cases"], ids=lambda case: json.dumps(case))

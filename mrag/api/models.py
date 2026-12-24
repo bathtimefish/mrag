@@ -97,6 +97,7 @@ class DocumentItem(BaseModel):
 class DocumentListFilter(BaseModel):
     all: bool
     statuses: list[str]
+    names: list[str]
 
 
 class DocumentListPage(BaseModel):

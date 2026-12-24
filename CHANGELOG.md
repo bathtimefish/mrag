@@ -7,6 +7,22 @@ kept; the repository history is the record for those releases.
 
 ---
 
+## 1.10.0 — 2026-12-25
+
+### Added
+
+- **The document list keeps documents by name.** `GET /api/v1/documents` takes
+  a repeatable `name`, and the MCP `list_documents` tool takes `name` as a
+  list. A document is kept when its `display_name` holds any of the texts,
+  compared after NFKC and lower-casing, so letter case and width do not matter
+  and neither does a name a file system stored decomposed. A row has to pass
+  `name` and `status` both; `total` still counts the view before either. An
+  empty `name` is refused with `400 document_name_filter_empty`. The applied
+  names are reported in a new field, `filter.names` (an empty list when none
+  was given). "Which documents are called …?" is a question about the catalog
+  that a search over passages does not reach; the MCP `search` tool's
+  description now points to `list_documents` for it.
+
 ## 1.9.1 — 2026-12-24
 
 ### Changed
