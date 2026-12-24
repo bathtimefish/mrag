@@ -91,10 +91,10 @@ class RetrievalConfig(BaseModel):
 
     @model_validator(mode="after")
     def _validate_candidate_limits(self) -> "RetrievalConfig":
-        if self.strategy in {"vector", "hybrid", "parent_child"}:
+        if self.strategy in {"vector", "hybrid", "xhybrid", "parent_child"}:
             if self.dense_top_k < self.top_k:
                 raise ValueError("retrieval.dense_top_k must be >= retrieval.top_k")
-        if self.strategy in {"keyword", "hybrid", "parent_child"}:
+        if self.strategy in {"keyword", "hybrid", "xhybrid", "parent_child"}:
             if self.keyword_top_k < self.top_k:
                 raise ValueError("retrieval.keyword_top_k must be >= retrieval.top_k")
         return self
@@ -294,7 +294,7 @@ class ProfileConfig(BaseModel):
         return hashlib.sha256(canonical.encode()).hexdigest()
 
 
-RETRIEVAL_STRATEGIES = ("hybrid", "vector", "keyword", "parent_child")
+RETRIEVAL_STRATEGIES = ("hybrid", "xhybrid", "vector", "keyword", "parent_child")
 
 
 def validate_retrieval_strategy(strategy: str) -> str:
@@ -311,6 +311,20 @@ def validate_retrieval_strategy(strategy: str) -> str:
             f"use one of: {', '.join(RETRIEVAL_STRATEGIES)}"
         )
     return strategy
+
+
+def validate_xhybrid_tokenizer(strategy: str, tokenizer: str) -> None:
+    """Refuse `xhybrid` on a project whose tokenizer is not vaporetto.
+
+    Its second reading is built from vaporetto's segments: a compound is a run
+    of them, searched as a phrase of adjacent tokens. trigram and porter cut
+    text another way, and the phrases would match nothing.
+    """
+    if strategy == "xhybrid" and tokenizer != "vaporetto":
+        raise ValueError(
+            "retrieval strategy 'xhybrid' needs the vaporetto tokenizer; "
+            f"this project uses {tokenizer!r}. Use 'hybrid' instead."
+        )
 
 
 def validate_effective_tokenizer(

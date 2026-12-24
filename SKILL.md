@@ -4,7 +4,7 @@ description: Operate mrag knowledge bases when creating, ingesting, searching, t
 license: MIT
 metadata:
   upstream: https://github.com/bathtimefish/mrag
-  version: "1.8.1"
+  version: "1.9.0"
 ---
 
 # mrag knowledge base operations
@@ -132,7 +132,7 @@ Context prompt templates must retain `{document}` and `{chunk}` placeholders.
 
 Use `mrag search "<query>" --json` for machine-readable results. Omit `--top-k`
 to respect the profile's configured count. `--strategy` takes `hybrid`,
-`vector`, `keyword` or `parent_child`; any other value is an error (exit 1),
+`xhybrid`, `vector`, `keyword` or `parent_child`; any other value is an error (exit 1),
 as is a misspelt `retrieval.strategy` in the profile. Cite a result through its
 `reference`: the document's `display_name`, the project-relative `original` and
 `extracted_markdown`, and the `mrag://documents/<id>/original` MCP resource. The

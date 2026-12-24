@@ -90,6 +90,7 @@ async def retrieve(req: RetrieveRequest, request: Request) -> RetrieveResponse:
         strategy=run.strategy,
         reranked=run.reranked,
         results=chunk_results,
+        keyword_arm=run.keyword_arm,
     )
 
 

@@ -155,7 +155,7 @@ Parameters (only the first one listed for a tool is required):
 
 | Tool | Parameters |
 |---|---|
-| `search` | `query`; `profile` (default: the server's profile); `strategy` (default: `retrieval.strategy` of the MCP config if set, otherwise the selected profile's); `top_k` (default: `retrieval.top_k_default` if set, otherwise the selected profile's `retrieval.top_k`); `no_rerank` (default: `retrieval.no_rerank`) |
+| `search` | `query`; `profile` (default: the server's profile); `strategy` (default: `retrieval.strategy` of the MCP config if set, otherwise the selected profile's); `top_k` (default: `retrieval.top_k_default` if set, otherwise the selected profile's `retrieval.top_k`); `no_rerank` (default: `retrieval.no_rerank`). Under `xhybrid` the result also carries `keyword_arm` ([retrieval strategies](./retrieval-strategies.md)) |
 | `list_documents` | `profile`, `all`, `status`, `limit`, `offset` — all optional, described above |
 | `list_profiles` | none |
 | `inspect_document` | `document_id`; `profile` (limit the answer to one profile) |

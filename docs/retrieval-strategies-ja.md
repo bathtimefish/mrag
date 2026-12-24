@@ -1,19 +1,20 @@
 # 検索ストラテジー
 
-このドキュメントでは、mrag に実装されている 4 つの検索ストラテジー（retrieval strategy）について解説します。
+このドキュメントでは、mrag に実装されている 5 つの検索ストラテジー（retrieval strategy）について解説します。
 
 検索ストラテジーは「インデックスされたチャンクに対して検索する方法」を決める設定です。ドキュメントの種類やクエリの傾向（自然文かキーワード列か、表記揺れがあるかなど）によって、mragではナレッジベースの性質に応じて複数の検索ストラテジーを適用することが可能です。
 
 mrag では `profiles/<profile-name>.yaml` の `retrieval.strategy` フィールドで戦略を指定します。
 
 
-## 4 つの戦略
+## 5 つの戦略
 
 | 戦略 | ひとことで言うと | 必要なもの |
 |------|------------------|------------|
 | `keyword` | SQLite FTS5 BM25 による語彙ベースの全文検索 | SQLite のみ |
 | `vector` | Qdrant のコサイン類似度によるベクター類似検索 | Qdrant + Embedding Model |
 | `hybrid` | `keyword` と `vector` の結果を融合（デフォルト） | Qdrant + Embedding Model |
+| `xhybrid` | `hybrid` の keyword 側が、質問の語を AND で結んで何も見つからないとき、質問を読み直す | Qdrant + Embedding Model／tokenizer が `vaporetto` |
 | `parent_child` | 子チャンクで検索し親チャンクで返す Small-to-Big 方式 | Qdrant + Embedding Model／`chunking.strategy: parent_child` と必ずペア |
 
 ざっくりとした選び方：
@@ -21,6 +22,7 @@ mrag では `profiles/<profile-name>.yaml` の `retrieval.strategy` フィール
 - **クエリに一致する単語・専門用語をピンポイントで引きたい** → `keyword`
 - **表記揺れや言い換えに強くしたい・自然文クエリを使いたい** → `vector`
 - **どちらの強みも欲しい・最初に試すならこれ** → `hybrid`
+- **質問が日本語の文で届き、`hybrid` が vector だけで答えていることが多い** → `xhybrid`
 - **長文ドキュメントで広い文脈ごとヒットを返したい** → `parent_child`
 
 > `parent_child` を選ぶ場合は、`chunking.strategy` も `parent_child` に合わせる必要があります（片方だけ設定するとプロファイル検証エラーになります）。
@@ -142,6 +144,48 @@ retrieval:
 どちらの方式でも完全な同点はふつうに起きます。`vector` のリストの 1 位と `keyword` のリストの 1 位が、互いに相手のリストに無いとき、2 つは完全に同じスコアになります。1.7.0 からは、このような同点は、まず**両方のリストがその文書（のいずれかの chunk）を返した**結果が先になり、それも同じなら `vector`、次に `keyword` のリストで先に上位に来た結果が先になります。1.7.0 より前は後者だけだったので、このような同点は常に `vector` 側が先でした。同点の順は ID に依らないので、同じファイルから作った project ならどの project でも同じ順になります。
 
 
+## `xhybrid` — 文で書かれた質問のための `hybrid`
+
+`hybrid` の keyword 側は、質問の内容語をすべて AND で結びます。短いクエリはそれでチャンクを見つけます。文で書かれた質問（`貸出期間の延長は何回まで認められていますか`）は、1 つのチャンクに質問の語がすべて入っていることを求めることになり、たいていそういうチャンクはありません。keyword 側は何も返さず、検索は vector だけで行われます。
+
+`xhybrid` は、そういう質問をもう一度検索します。tokenizer が `vaporetto` のプロジェクトで使えます。`trigram`・`porter` では拒否されます（`needs the vaporetto tokenizer`）。
+
+```yaml
+retrieval:
+  strategy: xhybrid
+```
+
+挙動：
+
+1. keyword 側は `hybrid` と同じに検索します。**何か見つかれば、検索は結果の 1 件 1 件まで `hybrid` と同じです。**
+2. 何も見つからなければ、質問を**複合語**として読みます。漢字・カタカナ・ラテン文字の続き（`貸出期間`、`延長`）をそれぞれ句として検索し、OR で結びます。助詞・疑問詞・数字・記号で続きは切れ、質問に入力された空白でも切れます。
+3. リランキングしない検索では、この 2 回目の読み方を 50 件まで（`keyword_top_k` がそれより大きければその件数まで）取り、各チャンクが質問をどれだけ含むかで並べ替えます。すべての複合語とそのほかの内容語を、このナレッジベースとプロファイルでの珍しさで重み付けし、複合語がチャンクの本文に文字どおり現れる割合を足します。上位 `keyword_top_k` 件が次へ進みます。リランキングする検索では並べ替えません。リランカーが候補を自分で並べるためです。
+4. vector 側、融合、`top_k` は `hybrid` と同じです。
+
+`hybrid` と `xhybrid` の切り替えに、再インデックスは要りません。どちらの読み方で答えたかは、レスポンスに出ます。
+
+```json
+"keyword_arm": { "reading": "compound_phrases", "hits": 20 }
+```
+
+`reading` は `segments`（1 で見つかった）か `compound_phrases`（2 が動いた）で、`hits` は keyword 側が融合に渡したチャンクの数です。`mrag search --json` と MCP の `search` は、`xhybrid` のときだけ `keyword_arm` を出します。`POST /api/v1/retrieve` は、ほかの戦略では `null` として出します。`--json` なしの `mrag search` は 1 行で示します。
+
+リランキングなしで `hybrid` と比べた結果：
+
+| 質問 | 答えが 1 位 | 答えが上位に入った | `hybrid` より順位が上がった / 下がった |
+|---|---|---|---|
+| 3 つのコーパスに対する 420 問。答えの箇所で数える、上位 10 件 | 155 → 233 | 338 → 389 | 190 / 34 |
+| 別のコーパスに対する 150 問。答えの文書で数える、上位 8 件 | 78 → 84 | 121 → 126 | 28 / 16 |
+
+570 問のうち 18 問を除いて、1 回目の読み方は何も見つけず、2 回目が動きました。別のコーパスの 150 問では、文書の名前だけを言う 50 問は悪くなり（上がった 3、下がった 9）、内容を尋ねる 100 問は良くなりました（上がった 25、下がった 7）。検索 1 回の時間の中央値は、`hybrid` の 0.07 秒に対して 0.11 秒でした（3 つのコーパス、1 プロセス）。プロファイルを変える前に、自分の質問で確かめてください：`mrag eval "<質問>" --strategy xhybrid` を `--strategy hybrid` と並べます。
+
+しないこと：
+
+- 複合語が一致するのは、インデックスが本文を同じ切り方で切った所だけです。vaporetto は語を前後の文字で切るので、長い語の中にある同じ文字が別の切り方になり、一致しないことがあります。
+- ひらがなだけで書かれた語は複合語になりません。英語の質問は、機能語も含めて 1 語ずつの句になります。2 回目の読み方は日本語のためのものです。
+- 読むのは本文です。文書のファイル名は見ません。
+
+
 ## `parent_child` — 子で当て、親で返す
 
 小さな子チャンクで精密にヒットさせ、表示は周辺文脈を含む親チャンクで返す Small-to-Big 方式です。**`chunking.strategy: parent_child` と必ずペアで使用**します。
@@ -190,9 +234,9 @@ retrieval:
 | フィールド | デフォルト | 意味 |
 |------------|-----------|------|
 | `retrieval.top_k` | `8` | 最終的に返す件数 |
-| `retrieval.dense_top_k` | `20` | `hybrid` / `parent_child` で vector 段が取得する候補数 |
-| `retrieval.keyword_top_k` | `20` | `hybrid` / `parent_child` で keyword 段が取得する候補数 |
-| `retrieval.fusion` | `rrf` | `hybrid` の融合方式 |
+| `retrieval.dense_top_k` | `20` | `hybrid` / `xhybrid` / `parent_child` で vector 段が取得する候補数 |
+| `retrieval.keyword_top_k` | `20` | `hybrid` / `xhybrid` / `parent_child` で keyword 段が取得する候補数 |
+| `retrieval.fusion` | `rrf` | `hybrid` と `xhybrid` の融合方式 |
 | `retrieval.weights` | `null`（均等） | `fusion: weighted` 時の重み |
 
 
@@ -205,6 +249,7 @@ retrieval:
 mrag search "クエリ" --strategy keyword
 mrag search "クエリ" --strategy vector
 mrag search "クエリ" --strategy hybrid
+mrag search "クエリ" --strategy xhybrid
 
 # 件数を絞る
 mrag search "クエリ" --top-k 3
@@ -213,7 +258,7 @@ mrag search "クエリ" --top-k 3
 mrag search "クエリ" --no-rerank
 ```
 
-これにより、プロファイルを編集して再インデックスをしなくても、別のストラテジーをその場で試せます。1.7.6 からは、`hybrid`・`vector`・`keyword`・`parent_child` のどれでもない戦略は、`--strategy`、リクエストの `strategy` フィールド、プロファイルの `retrieval.strategy` のどこで指定してもエラーになります。`mrag search` と `mrag eval` は `unknown retrieval strategy` を出して exit 1 で終了し、`POST /api/v1/retrieve` は 400 を返します。
+これにより、プロファイルを編集して再インデックスをしなくても、別のストラテジーをその場で試せます。1.7.6 からは、`hybrid`・`xhybrid`・`vector`・`keyword`・`parent_child` のどれでもない戦略は、`--strategy`、リクエストの `strategy` フィールド、プロファイルの `retrieval.strategy` のどこで指定してもエラーになります。`mrag search` と `mrag eval` は `unknown retrieval strategy` を出して exit 1 で終了し、`POST /api/v1/retrieve` は 400 を返します。
 
 `--top-k` を省略した場合はプロファイルの `retrieval.top_k` に従います。プロファイルを変更すれば、毎回オプションを指定しなくてもその件数が反映されます。
 

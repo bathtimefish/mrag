@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -8,7 +8,7 @@ class RetrieveRequest(BaseModel):
     profile: str | None = None
     # Omit to use the resolved profile's retrieval.top_k.
     top_k: int | None = Field(default=None, ge=1, le=100)
-    strategy: str | None = None  # hybrid | vector | keyword | parent_child
+    strategy: str | None = None  # hybrid | xhybrid | vector | keyword | parent_child
 
 
 class SearchLocation(BaseModel):
@@ -48,12 +48,22 @@ class ChunkResult(BaseModel):
     reference: SearchReference
 
 
+class KeywordArm(BaseModel):
+    """How `xhybrid`'s keyword arm read the question."""
+
+    reading: Literal["segments", "compound_phrases"]
+    hits: int
+
+
 class RetrieveResponse(BaseModel):
     query: str
     profile: str
     strategy: str
     reranked: bool
     results: list[ChunkResult]
+    # Set under `xhybrid`, the one strategy that reads a question two ways;
+    # null under every other.
+    keyword_arm: KeywordArm | None = None
 
 
 class DocumentItem(BaseModel):

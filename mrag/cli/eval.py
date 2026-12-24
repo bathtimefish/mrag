@@ -16,11 +16,12 @@ from mrag.config.profile import (
     load_profile,
     validate_effective_tokenizer,
     validate_retrieval_strategy,
+    validate_xhybrid_tokenizer,
 )
 from mrag.config.project import load_project_config
 from mrag.core.embedding.ollama import OllamaEmbeddingProvider
 from mrag.core.retrieval.base import RetrievalResult
-from mrag.core.retrieval.hybrid import hybrid_search
+from mrag.core.retrieval.hybrid import hybrid_search, xhybrid_search
 from mrag.core.retrieval.keyword import keyword_search
 from mrag.core.retrieval.runner import rerank_results
 from mrag.core.retrieval.vector import vector_search
@@ -44,6 +45,7 @@ def _run_search(
     db_path = find_db(project_dir)
     retrieval_strategy = validate_retrieval_strategy(strategy or prof.retrieval.strategy)
     tokenizer = validate_effective_tokenizer(prof, config.fts_tokenizer)
+    validate_xhybrid_tokenizer(retrieval_strategy, tokenizer)
 
     use_rerank = prof.rerank.enabled and not no_rerank
     retrieval_top_k = prof.rerank.top_n if use_rerank else top_k
@@ -121,6 +123,23 @@ def _run_search(
             from mrag.core.retrieval.parent_child import resolve_to_parent
             results = resolve_to_parent(results, db_path)
             results = results[:retrieval_top_k]
+        elif retrieval_strategy == "xhybrid":
+            results, _ = xhybrid_search(
+                query_text=query,
+                knowledge_id=config.knowledge_id,
+                profile_name=profile_name,
+                db_path=db_path,
+                embedding_provider=provider,
+                qdrant_client=qdrant_client,
+                col_name=col,
+                dense_top_k=prof.retrieval.dense_top_k,
+                keyword_top_k=prof.retrieval.keyword_top_k,
+                top_k=retrieval_top_k,
+                fusion=prof.retrieval.fusion,
+                weights=prof.retrieval.weights,
+                query_prefix=prof.embedding.query_prefix,
+                reorder=not use_rerank,
+            )
         else:
             results = hybrid_search(
                 query_text=query,
@@ -392,7 +411,7 @@ def eval_cmd(
     profile: List[str] = typer.Option([], "--profile", "-p", help="Profile name (repeatable for diff)"),
     top_k: int = typer.Option(10, "--top-k", "-k", help="Number of results per profile"),
     strategy: Optional[str] = typer.Option(
-        None, "--strategy", "-s", help="hybrid | vector | keyword | parent_child (default: profile setting)"
+        None, "--strategy", "-s", help="hybrid | xhybrid | vector | keyword | parent_child (default: profile setting)"
     ),
     no_rerank: bool = typer.Option(False, "--no-rerank", help="Disable reranking even if enabled in profile"),
 ) -> None:

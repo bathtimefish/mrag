@@ -112,6 +112,7 @@ Different retrieval strategies produce scores with different characteristics, so
 | `keyword` | BM25 | Compressed into `(0, 1)` via `score / (1 + score)` |
 | `vector` | Cosine similarity (`[0, 1]`) | Pass-through, clamped to `[0, 1]` |
 | `hybrid` | RRF fusion score (`[0, 1]`) | Pass-through, clamped to `[0, 1]` |
+| `xhybrid` | The same fusion score as `hybrid` | Pass-through, clamped to `[0, 1]` |
 | `parent_child` | Hybrid + parent-resolution score | Pass-through, clamped to `[0, 1]` |
 
 > Important: `retrieval_setting.score_threshold` is checked against this **normalized value**. For example, a BM25 score of `5.0` under the `keyword` strategy compresses to roughly `0.83`, so the raw and normalized scales are different. Tune the threshold against a live server.

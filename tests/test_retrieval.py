@@ -354,7 +354,7 @@ def test_search_cli_without_top_k_defers_to_profile(indexed_project, monkeypatch
 
     def fake_run_retrieval(**kwargs):
         captured.update(kwargs)
-        return SimpleNamespace(strategy="keyword", results=[], reranked=False)
+        return SimpleNamespace(strategy="keyword", results=[], reranked=False, keyword_arm=None)
 
     monkeypatch.setattr(search_module, "run_retrieval", fake_run_retrieval)
     result = runner.invoke(app, ["search", "hello"], catch_exceptions=False)
@@ -370,7 +370,7 @@ def test_search_cli_explicit_top_k_is_passed_through(indexed_project, monkeypatc
 
     def fake_run_retrieval(**kwargs):
         captured.update(kwargs)
-        return SimpleNamespace(strategy="keyword", results=[], reranked=False)
+        return SimpleNamespace(strategy="keyword", results=[], reranked=False, keyword_arm=None)
 
     monkeypatch.setattr(search_module, "run_retrieval", fake_run_retrieval)
     result = runner.invoke(app, ["search", "hello", "--top-k", "3"], catch_exceptions=False)

@@ -7,6 +7,32 @@ kept; the repository history is the record for those releases.
 
 ---
 
+## 1.9.0 — 2026-12-24
+
+### Added
+
+- **`xhybrid`: `hybrid` for questions written as sentences.** `hybrid`'s keyword
+  side joins every content word of a question with AND, so a question written
+  as a Japanese sentence usually matches no chunk and the search runs on vectors
+  alone. Under `retrieval.strategy: xhybrid` (or `--strategy xhybrid`), a
+  question the first reading finds nothing for is searched again as its
+  compounds — each run of kanji, katakana and Latin letters, as a phrase, joined
+  with OR — and, in a search that does not rerank, what that finds is fetched 50
+  deep and reordered by how much of the question each chunk holds. A question
+  the first reading answers is searched exactly as `hybrid` searches it.
+  Against `hybrid`, without reranking, on 420 questions over three corpora the
+  passage that answers ranked higher for 190 and lower for 34, and was first for
+  233 instead of 155; on 150 questions over a fourth, the document that answers
+  ranked higher for 28 and lower for 16, the questions that name only a document
+  getting worse (3 and 9). The median search took 0.11 s instead of 0.07 s.
+  It needs a `vaporetto` project and is refused on another tokenizer; switching
+  needs no re-indexing. The search result says how the keyword side read the
+  question in `keyword_arm` (`mrag search --json`, `POST /api/v1/retrieve`, the
+  MCP `search` tool). `hybrid` stays the default, in `mrag init` and where a
+  profile names no strategy.
+  [Retrieval strategies](docs/retrieval-strategies.md) has the rules and the
+  limits.
+
 ## 1.8.1 — 2026-12-24
 
 ### Fixed

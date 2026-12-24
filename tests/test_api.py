@@ -138,7 +138,10 @@ def test_retrieve_without_top_k_defers_to_profile(api_client, monkeypatch):
 
     def fake_run_retrieval(**kwargs):
         captured.update(kwargs)
-        return SimpleNamespace(results=[], profile_name="default", strategy="keyword", reranked=False)
+        return SimpleNamespace(
+            results=[], profile_name="default", strategy="keyword", reranked=False,
+            keyword_arm=None,
+        )
 
     monkeypatch.setattr(native_router, "run_retrieval", fake_run_retrieval)
 
@@ -154,7 +157,10 @@ def test_retrieve_explicit_top_k_is_passed_through(api_client, monkeypatch):
 
     def fake_run_retrieval(**kwargs):
         captured.update(kwargs)
-        return SimpleNamespace(results=[], profile_name="default", strategy="keyword", reranked=False)
+        return SimpleNamespace(
+            results=[], profile_name="default", strategy="keyword", reranked=False,
+            keyword_arm=None,
+        )
 
     monkeypatch.setattr(native_router, "run_retrieval", fake_run_retrieval)
 
@@ -200,6 +206,7 @@ def test_retrieve_alternate_profile_does_not_reuse_startup_provider(
             profile_name="alternate",
             strategy="hybrid",
             reranked=False,
+            keyword_arm=None,
         )
 
     monkeypatch.setattr(native_router, "run_retrieval", fake_run_retrieval)

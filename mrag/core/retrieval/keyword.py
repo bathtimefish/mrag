@@ -3,6 +3,16 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from mrag.core.retrieval.base import RetrievalResult, fetch_chunk_metadata, fetch_chunks
+from mrag.core.retrieval.compound import (
+    REORDER_DEPTH,
+    compound_phrase_expression,
+    compound_runs,
+    query_terms,
+    reorder_order,
+    segmentable_text,
+    term_phrase,
+    term_weight,
+)
 from mrag.db.apsw_compat import ApswConnection
 from mrag.db.connection import open_fts_connection
 from mrag.db.exclusions import exclusions_schema_exists
@@ -109,6 +119,18 @@ def _match_rows(
                 return []
         else:
             fts_query = _prepare_query(normalized, tokenizer)
+        return _match_expression(conn, fts_query, knowledge_id, profile_name, top_k)
+    except Exception as exc:
+        # sqlite3.OperationalError (stdlib) and apsw.SQLError (apsw) both
+        # signal FTS5 syntax errors — degrade to empty result; re-raise others.
+        if type(exc).__name__ not in ("OperationalError", "SQLError"):
+            raise
+        return []
+
+
+def _match_expression(conn, fts_query: str, knowledge_id: str, profile_name: str, top_k: int) -> list:
+    """Rows matching an FTS5 expression, exclusions honoured, in BM25 order."""
+    try:
         exclusion_clause = ""
         if exclusions_schema_exists(conn):
             exclusion_clause = (
@@ -161,6 +183,12 @@ def keyword_search(
         finally:
             conn.close()
 
+    return _results_of(db_path, rows)
+
+
+def _results_of(db_path: Path, rows: list) -> list[RetrievalResult]:
+    """The results for FTS rows, in the rows' order; BM25 negated so higher is
+    better."""
     if not rows:
         return []
 
@@ -182,6 +210,119 @@ def keyword_search(
                 )
             )
     return results
+
+
+def _reordered_rows(
+    conn,
+    cleaned: str,
+    pieces: list[list[str]],
+    rows: list,
+    contents: dict[str, str],
+    knowledge_id: str,
+    profile_name: str,
+    keep: int,
+) -> list:
+    """The second reading's rows, reordered by how much of the question each
+    chunk holds (`compound.reorder_order`), the best `keep` of them.
+
+    A term's rarity is counted over this knowledge base and profile only: the
+    FTS table is one for the whole project, and another profile's rows say
+    nothing about how rare a word is in the chunks being searched.
+    """
+    whole = segmentable_text(cleaned)
+    segments = _vaporetto_segments(conn, whole) if whole else []
+    runs, others = query_terms(
+        compound_runs(pieces, JAPANESE_STOP_SEGMENTS), segments, JAPANESE_STOP_SEGMENTS
+    )
+    scope = (knowledge_id, profile_name)
+    total = conn.execute(
+        "SELECT count(*) FROM fts_chunks WHERE knowledge_id=? AND profile_name=?", scope
+    ).fetchone()[0]
+    weights = [
+        term_weight(
+            total,
+            conn.execute(
+                "SELECT count(*) FROM fts_chunks "
+                "WHERE fts_chunks MATCH ? AND knowledge_id=? AND profile_name=?",
+                (term_phrase(term), *scope),
+            ).fetchone()[0],
+        )
+        for term in runs + [[segment] for segment in others]
+    ]
+    raws = [contents[row["chunk_id"]] for row in rows]
+    tokens = []
+    for raw in raws:
+        text = segmentable_text(raw)
+        tokens.append(_vaporetto_segments(conn, text) if text else [])
+    return [rows[index] for index in reorder_order(runs, others, weights, tokens, raws, keep)]
+
+
+def _xhybrid_rows(
+    conn,
+    normalized: str,
+    knowledge_id: str,
+    profile_name: str,
+    db_path: Path,
+    top_k: int,
+    reorder: bool,
+) -> tuple[list, str]:
+    """The keyword arm of `xhybrid`: the rows, and which reading found them.
+
+    The first reading is `hybrid`'s own, so a question the segments answer is
+    searched exactly as `hybrid` searches it. Only when it finds nothing is the
+    question read as its compounds.
+    """
+    rows = _match_rows(conn, normalized, knowledge_id, profile_name, top_k, TOKENIZER_VAPORETTO)
+    if rows:
+        return rows, "segments"
+    cleaned = normalized.replace('"', " ")
+    # Each whitespace-delimited piece is segmented on its own: the tokenizer's
+    # spaced output cannot say where the question had a space, and a compound
+    # must not cross one.
+    pieces = [_vaporetto_segments(conn, piece) for piece in cleaned.split()]
+    expression = compound_phrase_expression(pieces, JAPANESE_STOP_SEGMENTS)
+    if expression is None:
+        return [], "compound_phrases"
+    limit = max(REORDER_DEPTH, top_k) if reorder else top_k
+    rows = _match_expression(conn, expression, knowledge_id, profile_name, limit)
+    if not reorder or len(rows) <= 1:
+        return rows[:top_k], "compound_phrases"
+    chunks = fetch_chunks(db_path, [row["chunk_id"] for row in rows])
+    rows = [row for row in rows if row["chunk_id"] in chunks]
+    contents = {chunk_id: chunk["content"] for chunk_id, chunk in chunks.items()}
+    return (
+        _reordered_rows(
+            conn, cleaned, pieces, rows, contents, knowledge_id, profile_name, top_k
+        ),
+        "compound_phrases",
+    )
+
+
+def xhybrid_keyword_search(
+    query_text: str,
+    knowledge_id: str,
+    profile_name: str,
+    db_path: Path,
+    top_k: int = 20,
+    reorder: bool = True,
+) -> tuple[list[RetrievalResult], dict]:
+    """The keyword arm of the `xhybrid` strategy, on a vaporetto project.
+
+    Returns the results and how the arm read the question:
+    `{"reading": "segments" | "compound_phrases", "hits": <count>}`.
+    `reorder` is on for a search that does not rerank: a reranker orders its
+    shortlist by its own score, and reordering under it changes nothing.
+    """
+    normalized = unicodedata.normalize("NFKC", query_text)
+    rows, reading = _HELD.run(
+        db_path,
+        TOKENIZER_VAPORETTO,
+        lambda conn: _xhybrid_rows(
+            conn, normalized, knowledge_id, profile_name, db_path, top_k, reorder
+        ),
+    )
+    results = _results_of(db_path, rows)
+    return results, {"reading": reading, "hits": len(results)}
 
 
 def _prepare_query(text: str, tokenizer: str) -> str:

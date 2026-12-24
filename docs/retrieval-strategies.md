@@ -1,19 +1,20 @@
 # Retrieval strategies
 
-This document covers the four retrieval strategies implemented in mrag.
+This document covers the five retrieval strategies implemented in mrag.
 
 A retrieval strategy is the setting that decides *how* searches are performed against the indexed chunks. Depending on the kind of document and the shape of queries (natural-language sentences vs. keyword lists, presence of orthographic variation, and so on), mrag lets you apply different retrieval strategies suited to the nature of each knowledge base.
 
 In mrag, the strategy is selected via the `retrieval.strategy` field in `profiles/<profile-name>.yaml`.
 
 
-## The four strategies
+## The five strategies
 
 | Strategy | Description | Requires |
 |----------|-------------|----------|
 | `keyword` | Lexical full-text search via SQLite FTS5 BM25 | SQLite only |
 | `vector` | Vector similarity search via Qdrant cosine similarity | Qdrant + Embedding Model |
 | `hybrid` | Fuses the results of `keyword` and `vector` (default) | Qdrant + Embedding Model |
+| `xhybrid` | `hybrid` whose keyword side reads a long question a second time when its words joined with AND find nothing | Qdrant + Embedding Model; the `vaporetto` tokenizer |
 | `parent_child` | Small-to-Big approach — search at the child level and return parent chunks | Qdrant + Embedding Model; must be paired with `chunking.strategy: parent_child` |
 
 Quick selection guide:
@@ -21,6 +22,7 @@ Quick selection guide:
 - **You want to surface specific terms or jargon that match the query exactly** → `keyword`
 - **You want robustness against orthographic variation and paraphrasing, or want to use natural-language queries** → `vector`
 - **You want both strengths — also the right place to start when unsure** → `hybrid`
+- **Questions arrive as whole Japanese sentences, and `hybrid` often answers from vectors alone** → `xhybrid`
 - **You want hits in long documents to come back with broad surrounding context** → `parent_child`
 
 > When you choose `parent_child`, `chunking.strategy` must also be set to `parent_child` (configuring only one of them triggers a profile validation error).
@@ -148,6 +150,48 @@ second rule applied, so every such tie went to the `vector` side. Ties never
 depend on IDs, so the same files rank the same way in every project.
 
 
+## `xhybrid` — `hybrid` for questions written as sentences
+
+`hybrid`'s keyword side joins every content word of the question with AND. A short query finds its chunk that way. A question written as a sentence — `貸出期間の延長は何回まで認められていますか` — asks one chunk to hold every one of its words, and usually none does: the keyword side returns nothing, and the search runs on vectors alone.
+
+`xhybrid` searches such a question a second time. Needs a project whose tokenizer is `vaporetto`; on `trigram` or `porter` it is refused (`needs the vaporetto tokenizer`).
+
+```yaml
+retrieval:
+  strategy: xhybrid
+```
+
+How it works:
+
+1. The keyword side searches as `hybrid` does. **If that finds anything, the search is `hybrid`'s, result for result.**
+2. If it finds nothing, the question is read as its **compounds**: each run of kanji, katakana and Latin letters (`貸出期間`, `延長`), searched as a phrase, joined with OR. Particles, interrogatives, digits and symbols end a run, and so does a space the question was typed with.
+3. In a search that does not rerank, that second reading is fetched 50 deep (or `keyword_top_k`, if larger) and reordered by how much of the question each chunk holds — every compound and every other content word, weighted by how rare it is in this knowledge base and profile, plus the share of the compounds the chunk's text holds letter for letter. The best `keyword_top_k` go on. A search that reranks skips this: the reranker orders the shortlist itself.
+4. The vector side, the fusion and `top_k` are `hybrid`'s.
+
+Switching between `hybrid` and `xhybrid` needs no re-indexing. The response says which reading answered:
+
+```json
+"keyword_arm": { "reading": "compound_phrases", "hits": 20 }
+```
+
+`reading` is `segments` (step 1 found something) or `compound_phrases` (step 2 ran), and `hits` is how many chunks the keyword side gave the fusion. `mrag search --json` and the MCP `search` tool carry `keyword_arm` only under `xhybrid`; `POST /api/v1/retrieve` carries it as `null` under the other strategies. `mrag search` without `--json` prints one line.
+
+Measured against `hybrid`, without reranking:
+
+| Questions | Answer first | Answer in the top results | Ranked higher / lower than under `hybrid` |
+|---|---|---|---|
+| 420 over three corpora, by the passage that answers, top 10 | 155 → 233 | 338 → 389 | 190 / 34 |
+| 150 over a fourth corpus, by the document that answers, top 8 | 78 → 84 | 121 → 126 | 28 / 16 |
+
+In all but 18 of the 570 the first reading found nothing and the second ran. In the fourth corpus the 50 questions that name a document and nothing else got worse (3 higher, 9 lower) and the 100 that ask about content got better (25 higher, 7 lower). The median search took 0.11 s where `hybrid` took 0.07 s (three corpora, one process). Measure on your own questions before changing a profile: `mrag eval "<question>" --strategy xhybrid` beside `--strategy hybrid`.
+
+What it does not do:
+
+- A compound matches only where the index cut the text into the same pieces. vaporetto cuts a word by its neighbours, so the same letters inside a longer word can be cut differently and missed.
+- A word written in hiragana alone is not a compound, and an English question becomes one phrase per word, function words included — the second reading is made for Japanese.
+- It reads text. It does not look at a document's filename.
+
+
 ## `parent_child` — score on the child, return the parent
 
 A Small-to-Big strategy that scores hits precisely against small child chunks while returning the larger parent chunk — which carries the surrounding context — for display. **Always pair it with `chunking.strategy: parent_child`**.
@@ -196,9 +240,9 @@ Values used when a setting is omitted.
 | Field | Default | Meaning |
 |-------|---------|---------|
 | `retrieval.top_k` | `8` | Final number of results to return |
-| `retrieval.dense_top_k` | `20` | Candidate count at the vector stage for `hybrid` / `parent_child` |
-| `retrieval.keyword_top_k` | `20` | Candidate count at the keyword stage for `hybrid` / `parent_child` |
-| `retrieval.fusion` | `rrf` | Fusion method for `hybrid` |
+| `retrieval.dense_top_k` | `20` | Candidate count at the vector stage for `hybrid` / `xhybrid` / `parent_child` |
+| `retrieval.keyword_top_k` | `20` | Candidate count at the keyword stage for `hybrid` / `xhybrid` / `parent_child` |
+| `retrieval.fusion` | `rrf` | Fusion method for `hybrid` and `xhybrid` |
 | `retrieval.weights` | `null` (uniform) | Weights when `fusion: weighted` |
 
 
@@ -211,6 +255,7 @@ Without editing the profile, you can switch the strategy and the result count vi
 mrag search "your query" --strategy keyword
 mrag search "your query" --strategy vector
 mrag search "your query" --strategy hybrid
+mrag search "your query" --strategy xhybrid
 
 # Limit the result count
 mrag search "your query" --top-k 3
@@ -219,7 +264,7 @@ mrag search "your query" --top-k 3
 mrag search "your query" --no-rerank
 ```
 
-This lets you experiment with a different strategy on the spot — no profile edit, no re-indexing required. Since 1.7.6 a strategy that is none of `hybrid`, `vector`, `keyword`, `parent_child` — in `--strategy`, in a request's `strategy` field or in the profile's `retrieval.strategy` — is an error: `mrag search` and `mrag eval` exit 1 with `unknown retrieval strategy`, and `POST /api/v1/retrieve` answers 400.
+This lets you experiment with a different strategy on the spot — no profile edit, no re-indexing required. Since 1.7.6 a strategy that is none of `hybrid`, `xhybrid`, `vector`, `keyword`, `parent_child` — in `--strategy`, in a request's `strategy` field or in the profile's `retrieval.strategy` — is an error: `mrag search` and `mrag eval` exit 1 with `unknown retrieval strategy`, and `POST /api/v1/retrieve` answers 400.
 
 Omitting `--top-k` uses the profile's `retrieval.top_k`, so a profile change takes effect without repeating the option on every search.
 
