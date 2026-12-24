@@ -166,7 +166,7 @@ def test_ensure_collection_raises_on_named_vector_config() -> None:
 def test_legacy_collection_name_reproduces_pre_0_24_scheme() -> None:
     # Projects indexed before 0.24.0 hold their vectors under this exact name;
     # the migration in mrag.db.qdrant_migrate looks it up, so it must not drift.
-    assert legacy_collection_name("kb_ehrf_kb", "default", "bge_m3") == "mrag_kb_ehrf_kb_default_bge_m3"
+    assert legacy_collection_name("kb_library_kb", "default", "bge_m3") == "mrag_kb_library_kb_default_bge_m3"
     assert legacy_collection_name("kb-1", "parent child", "bge-m3") == "mrag_kb_1_parent_child_bge_m3"
 
 
