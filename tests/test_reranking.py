@@ -191,7 +191,7 @@ class TestRerankerPassage:
             ("Library rules.v2.md", "Loans > Renewal", "Library rules.v2\nLoans > Renewal\nbody"),
             ("Library rules.md", "", "Library rules\nbody"),
             ("README", None, "README\nbody"),
-            ("点検記録 2026.12.v2.md", "設備 > 点検", "点検記録 2026.12.v2\n設備 > 点検\nbody"),
+            ("貸出規則 2026.12.v2.md", "図書館 > 貸出", "貸出規則 2026.12.v2\n図書館 > 貸出\nbody"),
             ("none.md", None, "none\nbody"),
             (".md", "Loans", "Loans\nbody"),
             (".md", None, "body"),
