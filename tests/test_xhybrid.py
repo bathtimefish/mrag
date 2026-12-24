@@ -204,6 +204,17 @@ class _CountingConnection:
         return answer
 
 
+class _LoweringConnection(_CountingConnection):
+    """A stand-in whose tokenizer lowercases, as the real one does."""
+
+    def execute(self, sql: str, parameters=()):
+        if "vaporetto_split" in sql:
+            answer = MagicMock()
+            answer.fetchone.return_value = (parameters[0].lower(),)
+            return answer
+        return super().execute(sql, parameters)
+
+
 def _reordered(conn, question_pieces, rows, contents, names=None):
     from mrag.core.retrieval.keyword import _reordered_rows
 
@@ -261,15 +272,7 @@ def test_a_name_in_capitals_is_found_letter_for_letter():
     the name's line is lowercased before the compound is looked for, and the
     chunk's text is compared as stored."""
 
-    class Lowering(_CountingConnection):
-        def execute(self, sql, parameters=()):
-            if "vaporetto_split" in sql:
-                answer = MagicMock()
-                answer.fetchone.return_value = (parameters[0].lower(),)
-                return answer
-            return super().execute(sql, parameters)
-
-    conn = Lowering(100, {'("iso")': 10, '("延長")': 10})
+    conn = _LoweringConnection(100, {'("iso")': 10, '("延長")': 10})
     rows = [{"chunk_id": "text"}, {"chunk_id": "named"}]
     contents = {"text": "ISO の 延長", "named": "延長"}
     assert _reordered(conn, [["iso"], ["延長"]], rows, contents, {"named": "ISO"}) == ["named", "text"]
@@ -292,6 +295,17 @@ def test_a_word_of_many_filenames_is_not_taken_for_a_rare_one():
     # rarer than `延長` with 15, and not by 20.
     conn = _CountingConnection(100, {'("延長")': 15}, {"d1": 10, "d2": 90}, filenames)
     conn.held_by_document = {'("手引")': {"d1": 10}}
+    assert _reordered(conn, [["手引"], ["延長"]], rows, contents, names) == ["named", "holds"]
+    # A filename in capitals counts for the lowercased word.
+    conn = _LoweringConnection(
+        100, {'("iso")': 0, '("延長")': 5}, documents, {"d1": "ISO.md", "d2": "規則.md"}
+    )
+    capitals = {"named": "ISO", "holds": "規則"}
+    assert _reordered(conn, [["iso"], ["延長"]], rows, contents, capitals) == ["holds", "named"]
+    # A filename that holds the word's letters inside a longer segment does
+    # not: `手引書` is one segment here, and `手引` stays as rare as the text
+    # says.
+    conn = _CountingConnection(100, held, documents, {"d1": "手引書.md", "d2": "規則.md"})
     assert _reordered(conn, [["手引"], ["延長"]], rows, contents, names) == ["named", "holds"]
     # Were the filenames not counted, the name alone would win.
     conn = _CountingConnection(100, held)
