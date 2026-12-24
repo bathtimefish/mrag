@@ -27,6 +27,7 @@ def _build_json_payload(
     results: list,
     filename_map: dict,
     references: dict | None = None,
+    keyword_arm: dict | None = None,
 ) -> dict:
     """Build the structured JSON payload emitted by `mrag search --json`."""
     references = references or {}
@@ -61,7 +62,7 @@ def _build_json_payload(
             name = filename_map.get(r.document_id, r.document_id[:8])
             doc_distribution[name] = doc_distribution.get(name, 0) + 1
 
-    return {
+    payload = {
         "query": query,
         "profile": profile_name,
         "strategy": strategy,
@@ -71,6 +72,10 @@ def _build_json_payload(
         "score_stats": score_stats,
         "document_distribution": doc_distribution,
     }
+    # Only `xhybrid` reads a question two ways, so only it says which.
+    if keyword_arm is not None:
+        payload["keyword_arm"] = keyword_arm
+    return payload
 
 
 def search(
@@ -80,7 +85,7 @@ def search(
         None, "--top-k", "-k", help="Number of results (default: profile retrieval.top_k)"
     ),
     strategy: Optional[str] = typer.Option(
-        None, "--strategy", "-s", help="hybrid | vector | keyword | parent_child (default: profile setting)"
+        None, "--strategy", "-s", help="hybrid | xhybrid | vector | keyword | parent_child (default: profile setting)"
     ),
     no_rerank: bool = typer.Option(False, "--no-rerank", help="Disable reranking even if enabled in profile"),
     json_output: bool = typer.Option(
@@ -153,12 +158,22 @@ def search(
             results=results,
             filename_map=filename_map,
             references=references,
+            keyword_arm=run.keyword_arm,
         )
         # Emit JSON to stdout (plain print, no rich formatting)
         print(json.dumps(payload, indent=2, ensure_ascii=False))
         return
 
     # Human-readable output (existing behavior)
+    if run.keyword_arm is not None:
+        reading = (
+            "the question's segments"
+            if run.keyword_arm["reading"] == "segments"
+            else "the question's compounds as phrases"
+        )
+        console.print(
+            f"[dim]keyword arm:[/dim] read {reading}, {run.keyword_arm['hits']} hits"
+        )
     if not results:
         console.print("[yellow]No results found.[/yellow]")
         return

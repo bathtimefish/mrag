@@ -22,7 +22,7 @@ from mrag.config.project import ProjectConfig, load_project_config
 class McpRetrievalConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    strategy: Literal["hybrid", "vector", "keyword", "parent_child"] | None = None
+    strategy: Literal["hybrid", "xhybrid", "vector", "keyword", "parent_child"] | None = None
     top_k_default: int | None = Field(default=None, ge=1)
     top_k_max: int = Field(default=50, ge=1)
     no_rerank: bool = False

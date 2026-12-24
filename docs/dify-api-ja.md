@@ -111,6 +111,7 @@ activeなdocument exclusionは、すべての検索strategyでresponse構築前�
 | `keyword` | BM25 | `score / (1 + score)` で `(0, 1)` に圧縮 |
 | `vector` | コサイン類似度（`[0, 1]`） | そのまま、`[0, 1]` にクランプ |
 | `hybrid` | RRF 融合スコア（`[0, 1]`） | そのまま、`[0, 1]` にクランプ |
+| `xhybrid` | `hybrid` と同じ融合スコア | そのまま、`[0, 1]` にクランプ |
 | `parent_child` | hybrid + 親解決後のスコア | そのまま、`[0, 1]` にクランプ |
 
 > 重要：`retrieval_setting.score_threshold` はこの**正規化後の値**に対する閾値です。`keyword` 戦略では BM25 の `5.0` がおおむね `0.83` に圧縮されるなど、素値とは尺度が異なります。閾値はサーバーを動かしながら実測で調整してください。

@@ -1,7 +1,7 @@
 """Shared retrieval runner for CLI, API, and MCP adapters."""
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Callable
 
@@ -10,12 +10,13 @@ from mrag.config.profile import (
     load_profile,
     validate_effective_tokenizer,
     validate_retrieval_strategy,
+    validate_xhybrid_tokenizer,
 )
 from mrag.config.project import ProjectConfig
 from mrag.core.embedding.base import BaseEmbeddingProvider
 from mrag.core.embedding.ollama import OllamaEmbeddingProvider
 from mrag.core.retrieval.base import RetrievalResult
-from mrag.core.retrieval.hybrid import hybrid_search
+from mrag.core.retrieval.hybrid import hybrid_search, xhybrid_search
 from mrag.core.retrieval.keyword import keyword_search
 from mrag.core.retrieval.vector import vector_search
 from mrag.db.connection import find_db, open_connection
@@ -33,6 +34,10 @@ class RetrievalRun:
     retrieval_top_k: int
     reranked: bool
     results: list[RetrievalResult]
+    # How `xhybrid`'s keyword arm read the question, and how many hits it gave
+    # the fusion: {"reading": "segments" | "compound_phrases", "hits": n}.
+    # None under every other strategy.
+    keyword_arm: dict | None = field(default=None)
 
 
 def fetch_filename_map(db_path: Path, results: list[RetrievalResult]) -> dict[str, str]:
@@ -59,8 +64,8 @@ def _reranker_passage(result: RetrievalResult, filename: str | None) -> str:
     The content alone rarely says which document or section it belongs to, so a
     query that names one scored the right chunk no higher than its look-alikes.
     """
-    # The part before the last dot, as MRAG Plus names a document: `a.b.md` is
-    # `a.b`, `README` is `README`, and `.md` has no name.
+    # The part before the last dot: `a.b.md` is `a.b`, `README` is `README`,
+    # and `.md` has no name.
     name = (filename or "").rsplit(".", 1)[0]
     heading = result.metadata.get("heading_path_text") or ""
     lines = [part.strip() for part in (name, heading) if part.strip()]
@@ -147,6 +152,8 @@ def run_retrieval(
     db_path = find_db(project_dir)
     resolved_strategy = validate_retrieval_strategy(strategy or profile.retrieval.strategy)
     tokenizer = validate_effective_tokenizer(profile, config.fts_tokenizer)
+    validate_xhybrid_tokenizer(resolved_strategy, tokenizer)
+    keyword_arm = None
 
     active_reranker = reranker
     if active_reranker is None and load_reranker and profile.rerank.enabled and not no_rerank:
@@ -223,6 +230,24 @@ def run_retrieval(
             from mrag.core.retrieval.parent_child import resolve_to_parent
 
             results = resolve_to_parent(results, db_path)[:retrieval_top_k]
+        elif resolved_strategy == "xhybrid":
+            results, keyword_arm = xhybrid_search(
+                query_text=query,
+                knowledge_id=config.knowledge_id,
+                profile_name=resolved_profile_name,
+                db_path=db_path,
+                embedding_provider=provider,
+                qdrant_client=qdrant,
+                col_name=col,
+                dense_top_k=profile.retrieval.dense_top_k,
+                keyword_top_k=profile.retrieval.keyword_top_k,
+                top_k=retrieval_top_k,
+                fusion=profile.retrieval.fusion,
+                weights=profile.retrieval.weights,
+                query_prefix=profile.embedding.query_prefix,
+                # A reranker orders its shortlist itself.
+                reorder=not use_rerank,
+            )
         else:
             results = hybrid_search(
                 query_text=query,
@@ -255,6 +280,7 @@ def run_retrieval(
         retrieval_top_k=retrieval_top_k,
         reranked=reranked,
         results=results,
+        keyword_arm=keyword_arm,
     )
 
 

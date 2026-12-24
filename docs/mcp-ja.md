@@ -154,7 +154,7 @@ MVP では read-only tools のみ公開します。
 
 | Tool | 引数 |
 |---|---|
-| `search` | `query`、`profile`（既定: server の profile）、`strategy`（既定: MCP 設定の `retrieval.strategy`。未設定なら選択した profile の値）、`top_k`（既定: `retrieval.top_k_default`。未設定なら選択した profile の `retrieval.top_k`）、`no_rerank`（既定: `retrieval.no_rerank`） |
+| `search` | `query`、`profile`（既定: server の profile）、`strategy`（既定: MCP 設定の `retrieval.strategy`。未設定なら選択した profile の値）、`top_k`（既定: `retrieval.top_k_default`。未設定なら選択した profile の `retrieval.top_k`）、`no_rerank`（既定: `retrieval.no_rerank`）。`xhybrid` のときは結果に `keyword_arm` も入ります（[検索ストラテジー](./retrieval-strategies-ja.md)） |
 | `list_documents` | `profile`、`all`、`status`、`limit`、`offset`。すべて省略可能で、内容は冒頭の説明のとおり |
 | `list_profiles` | なし |
 | `inspect_document` | `document_id`、`profile`（1 つの profile に絞る） |

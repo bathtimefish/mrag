@@ -72,6 +72,7 @@ def _result_payload(
     filename_map: dict[str, str],
     content_max_chars: int,
     references: dict[str, dict[str, Any]] | None = None,
+    keyword_arm: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     references = references or {}
     entries = []
@@ -106,7 +107,7 @@ def _result_payload(
             name = filename_map.get(r.document_id, r.document_id[:8])
             doc_distribution[name] = doc_distribution.get(name, 0) + 1
 
-    return {
+    payload = {
         "query": query,
         "profile": profile_name,
         "strategy": strategy,
@@ -116,6 +117,10 @@ def _result_payload(
         "score_stats": score_stats,
         "document_distribution": doc_distribution,
     }
+    # Only `xhybrid` reads a question two ways, so only it says which.
+    if keyword_arm is not None:
+        payload["keyword_arm"] = keyword_arm
+    return payload
 
 
 def search_tool(
@@ -162,6 +167,7 @@ def search_tool(
         filename_map=filename_map,
         content_max_chars=cfg.limits.content_max_chars,
         references=fetch_references(ctx.db_path, run.results),
+        keyword_arm=run.keyword_arm,
     )
 
 

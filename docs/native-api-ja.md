@@ -66,7 +66,7 @@ Content-Type: application/json
 
 - **`query`** — 検索クエリ文字列（必須）。フィールド欠落で 422
 - **`profile`** — プロファイル名。省略時は `mrag.yaml` の `default_profile`。存在しないプロファイルを指定すると 404
-- **`strategy`** — 検索戦略の上書き（`hybrid` / `vector` / `keyword` / `parent_child`）。省略時はプロファイルの `retrieval.strategy` に従います。`parent_child` を指定する場合はインデックス側もそのプロファイルで作られている必要があります（子チャンクが存在しないと正しく動作しません）
+- **`strategy`** — 検索戦略の上書き（`hybrid` / `xhybrid` / `vector` / `keyword` / `parent_child`）。省略時はプロファイルの `retrieval.strategy` に従います。`xhybrid` は tokenizer が `vaporetto` のプロジェクトで使えます。`parent_child` を指定する場合はインデックス側もそのプロファイルで作られている必要があります（子チャンクが存在しないと正しく動作しません）
 - **`top_k`** — 最終的に返す件数（`1` 以上 `100` 以下）。省略時は解決されたプロファイルの `retrieval.top_k` に従います
 
 ### レスポンス
@@ -77,6 +77,7 @@ Content-Type: application/json
   "profile": "default",
   "strategy": "hybrid",
   "reranked": true,
+  "keyword_arm": null,
   "results": [
     {
       "chunk_id": "...",
@@ -107,6 +108,7 @@ Content-Type: application/json
 
 - **`query`** / **`profile`** / **`strategy`** — 実際にサーバー側で適用された値（リクエストでの省略やプロファイル既定の解決結果が反映されます）
 - **`reranked`** — CrossEncoder によるリランキングが適用されたかどうか
+- **`keyword_arm`** — `xhybrid` のとき、keyword 側が質問をどう読んだか：`{"reading": "segments" | "compound_phrases", "hits": <件数>}`（→ [retrieval-strategies-ja.md](./retrieval-strategies-ja.md)）。ほかの戦略では `null`。1.9.0 で追加
 - **`results[].chunk_id`** — チャンクの DB プライマリキー。後続で [mrag inspect chunk](./inspect-ja.md) に渡せます
 - **`results[].score`** — 検索戦略本来のスコア（リランキング有効時は CrossEncoder のスコアに置き換わります。**Dify API のような `[0, 1]` 正規化は適用されません**）
 - **`results[].metadata.retrieval_score`** — リランキング有効時のみ。リランキング前のスコア（→ [reranking-ja.md](./reranking-ja.md)）

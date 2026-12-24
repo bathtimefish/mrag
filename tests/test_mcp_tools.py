@@ -137,6 +137,7 @@ def test_search_tool_resolves_defaults_from_requested_profile(tmp_path: Path, mo
                 "profile_name": "alternate",
                 "strategy": "keyword",
                 "reranked": False,
+                "keyword_arm": None,
             },
         )()
 

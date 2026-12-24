@@ -66,7 +66,7 @@ Field semantics:
 
 - **`query`** — The search query string (required). A missing field returns 422.
 - **`profile`** — Profile name. Defaults to `default_profile` in `mrag.yaml`. Specifying a non-existent profile returns 404.
-- **`strategy`** — Override the retrieval strategy (`hybrid` / `vector` / `keyword` / `parent_child`). Defaults to the profile's `retrieval.strategy`. If you specify `parent_child`, the index on that profile must have been built with parent-child chunking (child chunks must exist, or the call will not behave as expected).
+- **`strategy`** — Override the retrieval strategy (`hybrid` / `xhybrid` / `vector` / `keyword` / `parent_child`). Defaults to the profile's `retrieval.strategy`. `xhybrid` needs a `vaporetto` project. If you specify `parent_child`, the index on that profile must have been built with parent-child chunking (child chunks must exist, or the call will not behave as expected).
 - **`top_k`** — Number of records to return (between `1` and `100`). Omit it to use the resolved profile's `retrieval.top_k`.
 
 ### Response
@@ -77,6 +77,7 @@ Field semantics:
   "profile": "default",
   "strategy": "hybrid",
   "reranked": true,
+  "keyword_arm": null,
   "results": [
     {
       "chunk_id": "...",
@@ -107,6 +108,7 @@ Field semantics:
 
 - **`query`** / **`profile`** / **`strategy`** — The values actually applied on the server (so omitted fields and profile defaults are resolved here).
 - **`reranked`** — Whether CrossEncoder reranking was applied.
+- **`keyword_arm`** — Under `xhybrid`, how the keyword side read the question: `{"reading": "segments" | "compound_phrases", "hits": <count>}` (→ [retrieval-strategies.md](./retrieval-strategies.md#xhybrid--hybrid-for-questions-written-as-sentences)). `null` under every other strategy. Added in 1.9.0.
 - **`results[].chunk_id`** — The chunk's DB primary key. You can pass it directly to [mrag inspect chunk](./inspect.md) for further inspection.
 - **`results[].score`** — The retrieval strategy's native score (when reranking is enabled, this is replaced by the CrossEncoder output. **No `[0, 1]` normalization is applied here, unlike the Dify API**).
 - **`results[].metadata.retrieval_score`** — Present only when reranking is enabled. The score before reranking (→ [reranking.md](./reranking.md)).
