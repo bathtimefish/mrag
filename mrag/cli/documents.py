@@ -816,7 +816,7 @@ def rebind(
     # The report says what was done, not what was planned. A run that changed
     # nothing is `failed` with `applied: false` and, having no change to record,
     # writes no audit log; it used to say `applied: true`, write the log, and
-    # call an update whose only step failed `partial` (MRAG Plus TODO-M15-065 D5).
+    # call an update whose only step failed `partial`.
     report["applied"] = report["status"] != "failed"
     if report["applied"]:
         try:

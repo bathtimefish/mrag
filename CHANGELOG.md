@@ -188,8 +188,7 @@ kept; the repository history is the record for those releases.
   `new_revision` is now `false`.
 - The human output of a failed or partial run is its error alone: no
   "Updated"/"Rebound" headline, and no "Run again with --apply". A partial run
-  adds that the steps before the failure were kept. MRAG Plus made the same
-  change first.
+  adds that the steps before the failure were kept.
 
 ### Upgrade notes
 
@@ -567,7 +566,7 @@ kept; the repository history is the record for those releases.
   counted as an augmentation fallback whose reason gives the prompt's length
   in tokens. The excerpt is not shortened for this refusal. At the new-project
   defaults (`chunk_size` 800, window 16,384) the longest prompt measured over
-  9,688 chunks of Japanese business documents was 6,957 tokens, so default
+  9,688 chunks of a Japanese corpus was 6,957 tokens, so default
   projects are unaffected; a lowered window, a larger `chunk_size`, or a table
   row longer than `chunk_size` (a table is never cut inside a row) can pass it.
   Profiles without the window send the same request as before; the index
@@ -908,7 +907,7 @@ across the clients that share a server.
   8,000 characters, but a server refuses prompts by tokens, and how many it
   accepts depends on its batch size: a llama.cpp server behind Ollama answered
   `input (2123 tokens) is too large to process. increase the physical batch size
-  (current batch size: 2048)` for Japanese business documents well inside the
+  (current batch size: 2048)` for Japanese documents well inside the
   cap. llama.cpp reports that as a server error, and an HTTP 500 is what
   `ollama_post` treats as transient, so the identical prompt could be sent three
   times with backoff before the chunk fell back. The refusal is now recognised by
