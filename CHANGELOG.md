@@ -7,6 +7,28 @@ kept; the repository history is the record for those releases.
 
 ---
 
+## 1.8.1 — 2026-12-24
+
+### Fixed
+
+- **A file named with an extension only, such as `.md`, gives the reranker no
+  document name.** 1.8.0 passed the whole filename as the name. The name is now
+  the part before the last dot everywhere, as in MRAG Plus: `a.b.md` is `a.b`,
+  `README` is `README`, and `.md` has none.
+
+### Documentation
+
+- The 1.8.0 entry said the time per search does not change. What was measured is
+  narrower, and the entry now says so: on one Windows machine the median was
+  0.85 s both ways, with the old behaviour run in the same process by swapping
+  the call rather than from a 1.7.9 install.
+- [Reranking](docs/reranking.md) and the [Dify API](docs/dify-api.md) say what to
+  check after 1.8.0 when a `score_threshold` was tuned with reranking on: the
+  threshold drops records, so the number of records returned and how often
+  nothing is returned can change, not only the order.
+- 1.8.0 and 1.8.1 ran the full suite on Windows. On Linux 1.8.1 ran it in a
+  container (see the release's pull request); macOS was not run.
+
 ## 1.8.0 — 2026-12-23
 
 ### Changed
@@ -21,7 +43,8 @@ kept; the repository history is the record for those releases.
   answer document higher than before and 4 lower; first places went from 82 to
   114. Among the 50 that name a document only, reranking used to lower first
   places from 22 to 10 and now raises them to 33; the 50 that ask by content
-  alone hardly move (1 up, 3 down). The time per search does not change. This
+  alone hardly move (1 up, 3 down). The median time per search was 0.85 s both
+  ways on the machine that measured it. This
   applies to `search`, `eval`, `serve` and `mcp`. Scores and the order of
   reranked results change, so review a `score_threshold` tuned with reranking
   on. The `content` of a result, searches without reranking and the index do

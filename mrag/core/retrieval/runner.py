@@ -53,12 +53,15 @@ def fetch_filename_map(db_path: Path, results: list[RetrievalResult]) -> dict[st
 
 def _reranker_passage(result: RetrievalResult, filename: str | None) -> str:
     """The text a reranker scores `result` by: the document's name (its filename
-    without the extension), the heading path, then the content.
+    without the extension), the heading path, then the content. A part that is
+    missing or blank is left out.
 
     The content alone rarely says which document or section it belongs to, so a
     query that names one scored the right chunk no higher than its look-alikes.
     """
-    name = (filename or "").rpartition(".")[0] or (filename or "")
+    # The part before the last dot, as MRAG Plus names a document: `a.b.md` is
+    # `a.b`, `README` is `README`, and `.md` has no name.
+    name = (filename or "").rsplit(".", 1)[0]
     heading = result.metadata.get("heading_path_text") or ""
     lines = [part.strip() for part in (name, heading) if part.strip()]
     return "\n".join([*lines, result.content])

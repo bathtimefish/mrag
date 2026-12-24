@@ -12,13 +12,15 @@ In mrag, setting `rerank.enabled: true` in a profile turns reranking on. It can 
 When reranking is enabled, the search flow becomes:
 
 1. Retrieve up to `rerank.top_n` candidates using the regular retrieval strategy (`keyword` / `vector` / `hybrid`, etc.)
-2. Pass `(query, candidate passage)` pairs to the CrossEncoder model and compute a relevance score for each. The passage is the document's filename without its extension, the chunk's heading path when it has one, and the chunk body, one after another
+2. Pass `(query, candidate passage)` pairs to the CrossEncoder model and compute a relevance score for each. The passage is the document's filename without its extension, the chunk's heading path when it has one, and the chunk body, one after another (a file named with an extension only, such as `.md`, has no name)
 3. Sort by the CrossEncoder score, descending
 4. Trim down to the final count requested by the caller (`--top-k` from the CLI or `top_k` from the API) and return
 
 > Important: reranking is a **post-processing step that only runs at retrieval time**. It does not touch the stored index, so changes to `rerank.*` do not require re-indexing — the next search picks up the new settings.
 
 > The filename and heading path are only what the model reads. The `content` of a result is the chunk body, unchanged. Before 1.8.0 the model read the body alone, so a query that names a document or a section could not be told from the same words in another one.
+
+> After 1.8.0, review a `score_threshold` that was tuned with reranking on. Reranked scores changed, and the threshold drops every record below it (the Dify API compares the score rounded to six decimals), so the number of records returned and how often a query returns nothing can change, not only the order. No single conversion fits: with a set of representative queries, compare before and after at your threshold — the records returned, the queries that return nothing, and whether the records you rely on are still there.
 
 
 ## Configuration
