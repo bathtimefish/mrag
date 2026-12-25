@@ -7,6 +7,19 @@ kept; the repository history is the record for those releases.
 
 ---
 
+## 1.11.0 — 2026-12-25
+
+### Added
+
+- **An MCP result names the arguments its tool does not have.** A tool called
+  with an argument it does not have dropped it without a word, so
+  `list_documents` with `names` written for `name` returned every document with
+  nothing to tell that no filter was applied. The call is still answered
+  without such arguments, so a client that adds keys of its own keeps working,
+  and the result now lists their names in `ignored_arguments`. The field is
+  there only when something was ignored, on every tool, and holds names, never
+  values. The server's instructions say what it means.
+
 ## 1.10.0 — 2026-12-25
 
 ### Added
