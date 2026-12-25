@@ -20,6 +20,16 @@ kept; the repository history is the record for those releases.
   there only when something was ignored, on every tool, and holds names, never
   values. The server's instructions say what it means.
 
+### Fixed
+
+- **The `mcp` extra asks for a version `mrag mcp` can start with.** It accepted
+  any 1.x of the MCP Python SDK, and the server cannot be built with 1.7.0 to
+  1.13.1 (`TypeError: issubclass() arg 1 must be a class`), with a version
+  before 1.2.0, which has no `FastMCP`, or with one before 1.21.1 beside a
+  current pydantic (2.14.4). It now asks for 1.21.1 or later. A new
+  installation already took a later version; an environment that held an older
+  one is brought up to date when the extra is installed again.
+
 ## 1.10.0 — 2026-12-25
 
 ### Added
