@@ -165,6 +165,15 @@ Parameters (only the first one listed for a tool is required):
 | `inspect_chunk` | `chunk_id` |
 | `inspect_sections` | `document_id`; `profile` |
 
+An argument a tool does not have is not refused: the call is answered without
+it, and the result names it in `ignored_arguments`, a list that is there only
+when something was ignored. So `list_documents` called with `names` instead of
+`name` returns the unfiltered listing with `"ignored_arguments": ["names"]`.
+Some clients add keys of their own to every call, and refusing them would fail
+all of it. Only the names are reported, never the values. A call that fails
+reports its error alone. The Native API refuses an unknown query parameter of
+the document list instead.
+
 For `inspect_chunks` and `inspect_sections`, `profile` may be omitted only when
 the document is indexed under exactly one profile.
 

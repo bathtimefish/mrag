@@ -164,6 +164,13 @@ MVP では read-only tools のみ公開します。
 | `inspect_chunk` | `chunk_id` |
 | `inspect_sections` | `document_id`、`profile` |
 
+tool が持たない引数は拒否しません。その引数なしで答え、結果の `ignored_arguments` に
+名前を並べます（無視したものがあるときだけ出るフィールドです）。たとえば `list_documents` に
+`name` ではなく `names` を渡すと、絞り込み無しの一覧に `"ignored_arguments": ["names"]` が
+付きます。呼び出しのたびに独自の key を足すクライアントがあり、拒否するとその呼び出しが
+すべて失敗するためです。書くのは名前だけで、値は書きません。失敗した呼び出しは error だけを
+返します。Native API のドキュメント一覧は、知らない query parameter を拒否します。
+
 `inspect_chunks` と `inspect_sections` の `profile` を省略できるのは、その document が
 ちょうど 1 つの profile で index されている場合だけです。
 

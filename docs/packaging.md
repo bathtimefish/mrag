@@ -79,7 +79,7 @@ Always smoke-test after building.
 
 ```bash
 # onefile
-./dist/mrag --version          # prints the installed version, e.g. 1.10.0
+./dist/mrag --version          # prints the installed version, e.g. 1.11.0
 ./dist/mrag --help
 
 # onedir

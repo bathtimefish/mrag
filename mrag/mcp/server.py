@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import dataclasses
+import json
 from typing import Any
 
 from mrag.config.mcp import EffectiveMcpConfig
@@ -81,6 +82,23 @@ class BearerAuthMiddleware:
         await send({"type": "http.response.body", "body": body})
 
 
+def _name_ignored(answer: Any, ignored: list[str]) -> Any:
+    """A tool's answer with the arguments it had no use for beside its payload.
+
+    `answer` is what `FastMCP.call_tool` returns: the content blocks, and since
+    the SDK has structured output the payload itself after them. Both carry the
+    list, so a client that reads either one sees it.
+    """
+    content, *structured = answer if isinstance(answer, tuple) else (answer,)
+    payload = json.loads(content[0].text)
+    note = {"ignored_arguments": ignored}
+    text = json.dumps({**payload, **note}, ensure_ascii=False, indent=2)
+    blocks = [content[0].model_copy(update={"text": text}), *content[1:]]
+    if not isinstance(answer, tuple):
+        return blocks
+    return (blocks, *({**part, **note} for part in structured))
+
+
 def build_fastmcp(effective: EffectiveMcpConfig):
     FastMCP = _import_fastmcp()
     raw = effective.raw
@@ -91,7 +109,25 @@ def build_fastmcp(effective: EffectiveMcpConfig):
 
         A resource template carries one MIME type for every URI it matches,
         and an original is Markdown for one document and a PDF for another.
+
+        It also names the arguments a call had and its tool does not. The SDK
+        drops them, so `names` written for `name` would list every document as
+        if the filter had been applied. Refusing them would fail every call of
+        a client that adds keys of its own, so the call is answered without
+        them and the answer says so: names only, as a value can hold what a
+        person typed. Here, so that no tool can be without it. A call that
+        fails is left to say why.
         """
+
+        async def call_tool(self, name, arguments):
+            answer = await super().call_tool(name, arguments)
+            accepted = {
+                key
+                for tool in await self.list_tools() if tool.name == name
+                for key in tool.inputSchema.get("properties", {})
+            }
+            ignored = sorted(set(arguments) - accepted)
+            return _name_ignored(answer, ignored) if ignored else answer
 
         async def read_resource(self, uri):
             contents = await super().read_resource(uri)
@@ -105,7 +141,9 @@ def build_fastmcp(effective: EffectiveMcpConfig):
         "mrag",
         instructions=(
             "Read-only MCP server for an mrag knowledge base. "
-            "Use search for retrieval and inspect tools/resources for source details."
+            "Use search for retrieval and inspect tools/resources for source details. "
+            "An argument a tool does not have is not applied: a result that lists any in "
+            "ignored_arguments was produced without them."
         ),
         log_level=raw.logging.level,
         host=raw.http.host,
