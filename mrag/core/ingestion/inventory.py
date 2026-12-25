@@ -196,10 +196,17 @@ def _fold(text: str) -> str:
     - a dotted capital I becomes `i` and a combining dot (U+0307); the pair
       is read as `i`.
 
-    Nothing else is folded: `ß` and `ss` stay different spellings.
+    Lower-casing can also leave a letter and a mark that have one composed
+    form (a capital J with a caron has none, the small one does), so the
+    result is composed once more; otherwise the capital spelling would not
+    find the small one.
+
+    Nothing else is folded: a letter whose capital is written with other
+    letters stays apart from them, as `ß` does from `ss`.
     """
     lowered = unicodedata.normalize("NFKC", text.strip()).lower()
-    return lowered.replace("\u03c2", "\u03c3").replace("i\u0307", "i")
+    evened = lowered.replace("\u03c2", "\u03c3").replace("i\u0307", "i")
+    return unicodedata.normalize("NFKC", evened)
 
 
 def parse_names(values: list[str] | None) -> list[str]:

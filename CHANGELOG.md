@@ -17,7 +17,10 @@ kept; the repository history is the record for those releases.
   compared after NFKC and lower-casing, so letter case and width do not matter
   and neither does a name a file system stored decomposed. A row has to pass
   `name` and `status` both; `total` still counts the view before either. An
-  empty `name` is refused with `400 document_name_filter_empty`. The applied
+  empty `name` is refused with `400 document_name_filter_empty`. A
+  `legacy_unbound` document (one added before 1.1.0) is listed under its
+  identity, not a file name, so it is not found by name until
+  `mrag documents rebind` gives it a path. The applied
   names are reported in a new field, `filter.names` (an empty list when none
   was given). "Which documents are called …?" is a question about the catalog
   that a search over passages does not reach; the MCP `search` tool's

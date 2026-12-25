@@ -628,7 +628,7 @@
     ]
   },
   "name_cases": {
-    "about": "How a name is compared: both sides after NFKC and lower-casing, with a final sigma read as a sigma and a dotted capital I read as i. Nothing else is folded. One case holds a name stored decomposed (a base letter and U+3099 for each voiced letter), and one asks with it.",
+    "about": "How a name is compared: both sides after NFKC and lower-casing, with a final sigma read as a sigma and a dotted capital I read as i, and the result composed once more, so a capital letter and its mark find the small letter that has one composed form. Nothing else is folded: a dotless i is not what a capital I finds. One case holds a name stored decomposed (a base letter and U+3099 for each voiced letter), and one asks with it.",
     "cases": [
       {
         "names": [
@@ -706,6 +706,34 @@
           "minutes"
         ],
         "display_name": "docs/guide.md",
+        "kept": false
+      },
+      {
+        "names": [
+          "J̌"
+        ],
+        "display_name": "shelf/ǰ.md",
+        "kept": true
+      },
+      {
+        "names": [
+          "Ϊ́"
+        ],
+        "display_name": "shelf/ΐ.md",
+        "kept": true
+      },
+      {
+        "names": [
+          "í"
+        ],
+        "display_name": "shelf/İ́.md",
+        "kept": true
+      },
+      {
+        "names": [
+          "I"
+        ],
+        "display_name": "shelf/ı.md",
         "kept": false
       },
       {
