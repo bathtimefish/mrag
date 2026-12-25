@@ -114,7 +114,12 @@ def build_fastmcp(effective: EffectiveMcpConfig):
     )
 
     if raw.features.tools:
-        @server.tool(description="Search the mrag knowledge base.")
+        @server.tool(
+            description=(
+                "Search the mrag knowledge base. To find documents by what they are called, "
+                "use list_documents with `name` instead: this tool ranks passages, not names."
+            )
+        )
         def search(
             query: str,
             profile: str | None = None,
@@ -135,18 +140,21 @@ def build_fastmcp(effective: EffectiveMcpConfig):
             description=(
                 "List documents with their source, index and retrieval state for one profile. "
                 "Without `all`, only documents with a complete extraction are listed; `status` "
-                "keeps rows whose aggregate status is one of the given values."
+                "keeps rows whose aggregate status is one of the given values. `name` keeps "
+                "the documents whose name holds any of the given texts, whatever the letter "
+                "case or width: the way to answer which documents are called something."
             )
         )
         def list_documents(
             profile: str | None = None,
             all: bool = False,
             status: list[str] | None = None,
+            name: list[str] | None = None,
             limit: int | None = None,
             offset: int = 0,
         ) -> dict[str, Any]:
             return list_documents_tool(
-                ctx, profile=profile, all=all, status=status, limit=limit, offset=offset
+                ctx, profile=profile, all=all, status=status, name=name, limit=limit, offset=offset
             )
 
         @server.tool(description="List retrieval profiles in the mrag project.")

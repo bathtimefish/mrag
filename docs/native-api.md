@@ -140,7 +140,7 @@ GET /api/v1/documents?profile=default&all=false&status=stale&status=ready&limit=
 Authorization: Bearer <MRAG_API_KEY>
 ```
 
-Every parameter is optional, and **only these five are accepted** — any other
+Every parameter is optional, and **only these six are accepted** — any other
 parameter is refused with `400` rather than ignored:
 
 | Parameter | Meaning |
@@ -148,6 +148,7 @@ parameter is refused with `400` rather than ignored:
 | `profile` | Profile whose index and exclusion state the rows report. Default: the server's `--profile`. An unknown profile is `404 profile_not_found`. |
 | `all` | `true` also lists documents without a complete extraction (`pending`, `error`). Default `false`: only extracted documents. |
 | `status` | Repeatable. Keeps rows whose `aggregate_status` is one of the values. |
+| `name` | Repeatable. Keeps documents whose `display_name` holds any of the values, compared whatever the letter case or width (`guide` finds `Guide.md` and `ＧＵＩＤＥ.txt`). A row has to pass this and `status` both. An empty value is `400 document_name_filter_empty`. A `legacy_unbound` document (one added before 1.1.0) is listed under its identity, not a file name, so it is not found by name until `mrag documents rebind` gives it a path. This is how to answer "which documents are called …?": a search ranks passages by what they say, not documents by their names. |
 | `limit` | Page size, 1–500. Default 100. |
 | `offset` | Rows to skip. An offset past the end is an empty page, not an error. |
 
@@ -158,7 +159,7 @@ Response:
   "schema_version": 1,
   "status": "ok",
   "profile": "default",
-  "filter": {"all": false, "statuses": []},
+  "filter": {"all": false, "statuses": [], "names": []},
   "total": 1,
   "returned": 1,
   "page": {"limit": 100, "offset": 0, "count": 1, "next_offset": null},

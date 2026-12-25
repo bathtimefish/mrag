@@ -140,13 +140,14 @@ GET /api/v1/documents?profile=default&all=false&status=stale&status=ready&limit=
 Authorization: Bearer <MRAG_API_KEY>
 ```
 
-パラメータはすべて省略可能で、**受け付けるのはこの 5 つだけです**。それ以外は無視せず `400` で拒否します。
+パラメータはすべて省略可能で、**受け付けるのはこの 6 つだけです**。それ以外は無視せず `400` で拒否します。
 
 | パラメータ | 意味 |
 |---|---|
 | `profile` | 行の index 状態と除外状態を答える profile。既定はサーバーの `--profile`。存在しない profile は `404 profile_not_found`。 |
 | `all` | `true` で抽出が完了していない文書（`pending`、`error`）も含める。既定の `false` では抽出済みの文書だけ。 |
 | `status` | 繰り返し可。`aggregate_status` がいずれかに一致する行だけを残す。 |
+| `name` | 繰り返し可。`display_name` がいずれかの値を含む文書だけを残す。大文字と小文字、全角と半角は区別しない（`guide` は `Guide.md` にも `ＧＵＩＤＥ.txt` にも当たる）。`status` と併せると、両方を満たす行だけが残る。空の値は `400 document_name_filter_empty`。`legacy_unbound` の文書（1.1.0 より前に追加したもの）は一覧にファイル名ではなく識別子で出るので、`mrag documents rebind` でパスを与えるまで名前では見つかりません。「名前に … を含む文書はどれか」に答える手段です。検索は passage を内容で順位付けするもので、文書を名前で探すものではありません。 |
 | `limit` | 1 ページの件数（1〜500）。既定 100。 |
 | `offset` | 読み飛ばす行数。末尾を超える offset はエラーではなく空のページ。 |
 
@@ -157,7 +158,7 @@ Authorization: Bearer <MRAG_API_KEY>
   "schema_version": 1,
   "status": "ok",
   "profile": "default",
-  "filter": {"all": false, "statuses": []},
+  "filter": {"all": false, "statuses": [], "names": []},
   "total": 1,
   "returned": 1,
   "page": {"limit": 100, "offset": 0, "count": 1, "next_offset": null},

@@ -14,6 +14,7 @@ from mrag.core.ingestion.inventory import (
     InventoryQuery,
     document_inventory,
     list_envelope,
+    parse_names,
     parse_statuses,
     resolve_profile,
     validate_limit,
@@ -177,6 +178,7 @@ def list_documents_tool(
     profile: str | None = None,
     all: bool = False,
     status: list[str] | None = None,
+    name: list[str] | None = None,
     limit: int | None = None,
     offset: int = 0,
 ) -> dict[str, Any]:
@@ -185,6 +187,7 @@ def list_documents_tool(
         profile=profile,
         include_all=bool(all),
         statuses=parse_statuses(status),
+        names=parse_names(name),
         limit=DEFAULT_PAGE_LIMIT if limit is None else validate_limit(limit),
         offset=validate_offset(offset),
     )
@@ -192,7 +195,8 @@ def list_documents_tool(
     conn = open_connection(ctx.db_path)
     try:
         inventory = document_inventory(
-            conn, ctx.project_dir, profile_name, include_all=query.include_all, statuses=query.statuses
+            conn, ctx.project_dir, profile_name,
+            include_all=query.include_all, statuses=query.statuses, names=query.names,
         )
     finally:
         conn.close()

@@ -233,7 +233,7 @@ def test_list_documents(api_client):
     body = resp.json()
     # The listing envelope.
     assert (body["schema_version"], body["status"], body["profile"]) == (1, "ok", "default")
-    assert body["filter"] == {"all": False, "statuses": []}
+    assert body["filter"] == {"all": False, "statuses": [], "names": []}
     assert (body["total"], body["returned"]) == (1, 1)
     assert body["page"] == {"limit": 100, "offset": 0, "count": 1, "next_offset": None}
     [doc] = body["documents"]
@@ -256,9 +256,17 @@ def test_native_and_mcp_document_lists_share_contract(api_client):
     for query, arguments in [
         ("", {}),
         ("?all=true&status=indexed&limit=1", {"all": True, "status": ["indexed"], "limit": 1}),
+        ("?name=minutes", {"name": ["minutes"]}),
+        ("?name=minutes&name=.TXT&name=.txt", {"name": ["minutes", ".TXT", ".txt"]}),
     ]:
         native = api_client.client.get(f"/api/v1/documents{query}").json()
         assert native == list_documents_tool(ctx, **arguments)
+    # A name nothing is called by returns no row of a view that holds one;
+    # with a second name that the document's name holds, the row is back.
+    nothing = api_client.client.get("/api/v1/documents?name=minutes").json()
+    assert (nothing["total"], nothing["returned"], nothing["documents"]) == (1, 0, [])
+    assert nothing["filter"]["names"] == ["minutes"]
+    assert (native["returned"], native["filter"]["names"]) == (1, ["minutes", ".TXT"])
     assert native["documents"][0]["source_binding_status"] == "external_root"
     assert native["documents"][0]["document_id"] == native["documents"][0]["id"]
 
@@ -269,6 +277,9 @@ def test_native_and_mcp_document_lists_share_contract(api_client):
         ("?statuses=ready", 400, "documents_query_unknown_parameter"),
         ("?status=missing", 400, "document_status_unknown"),
         ("?all=yes", 400, "documents_query_invalid"),
+        ("?name=", 400, "document_name_filter_empty"),
+        ("?name=guide&name=%20", 400, "document_name_filter_empty"),
+        ("?names=guide", 400, "documents_query_unknown_parameter"),
         ("?limit=0", 400, "documents_page_invalid"),
         ("?limit=501", 400, "documents_page_invalid"),
         ("?offset=-1", 400, "documents_page_invalid"),
@@ -299,7 +310,7 @@ def test_the_document_list_hides_unready_documents_until_all_is_asked(api_client
     assert (everything["total"], broken["aggregate_status"], broken["content_hash"]) == (2, "error", None)
     only_errors = api_client.client.get("/api/v1/documents?all=true&status=error").json()
     assert (only_errors["total"], only_errors["returned"]) == (2, 1)
-    assert only_errors["filter"] == {"all": True, "statuses": ["error"]}
+    assert only_errors["filter"] == {"all": True, "statuses": ["error"], "names": []}
 
 
 def test_a_profile_change_makes_an_indexed_document_stale(api_client):

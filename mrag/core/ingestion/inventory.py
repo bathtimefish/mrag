@@ -21,6 +21,7 @@ derived state is in the three statuses and ``aggregate_status``.
 from __future__ import annotations
 
 import sqlite3
+import unicodedata
 from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -104,7 +105,7 @@ def read_identity(scheme: int, stored: str | None, document_id: str, labels: dic
 AGGREGATE_STATUSES = ("excluded", "error", "pending", "indexing", "stale", "fallback", "indexed", "ready")
 DEFAULT_PAGE_LIMIT = 100
 MAX_PAGE_LIMIT = 500
-_ACCEPTED_PARAMETERS = "profile, all, status, limit, offset"
+_ACCEPTED_PARAMETERS = "profile, all, status, name, limit, offset"
 
 
 class InventoryError(ValueError):
@@ -133,6 +134,8 @@ class InventoryQuery:
     profile: str | None = None
     include_all: bool = False
     statuses: set[str] = field(default_factory=set)
+    # Names to keep, as `parse_names` returns them; empty means no filter.
+    names: list[str] = field(default_factory=list)
     limit: int = DEFAULT_PAGE_LIMIT
     offset: int = 0
 
@@ -154,6 +157,7 @@ def _page_error(parameter: str, value: object) -> InventoryError:
 def parse_query(items: list[tuple[str, str]]) -> InventoryQuery:
     """Parse query parameters strictly: an ignored parameter would look like an answer."""
     query = InventoryQuery()
+    names: list[str] = []
     for key, value in items:
         if key == "profile":
             query.profile = value
@@ -166,6 +170,8 @@ def parse_query(items: list[tuple[str, str]]) -> InventoryQuery:
             query.include_all = value == "true"
         elif key == "status":
             query.statuses |= parse_statuses([value])
+        elif key == "name":
+            names.append(value)
         elif key == "limit":
             query.limit = validate_limit(value)
         elif key == "offset":
@@ -175,7 +181,71 @@ def parse_query(items: list[tuple[str, str]]) -> InventoryQuery:
                 "documents_query_unknown_parameter", "this endpoint does not accept that query parameter",
                 context={"parameter": key, "accepted": _ACCEPTED_PARAMETERS},
             )
+    query.names = parse_names(names)
     return query
+
+
+def _fold(text: str) -> str:
+    """Text as names are compared: NFKC, then lower case.
+
+    Lower-casing is not the same for a letter wherever it stands, and two
+    places are evened out so that a word finds itself inside a longer one:
+
+    - a capital sigma becomes a final sigma at the end of a word and a sigma
+      elsewhere; both are read as a sigma.
+    - a dotted capital I becomes `i` and a combining dot (U+0307); the pair
+      is read as `i`.
+
+    Lower-casing can also leave a letter and a mark that have one composed
+    form (a capital J with a caron has none, the small one does), so the
+    result is composed once more; otherwise the capital spelling would not
+    find the small one.
+
+    Nothing else is folded: a letter whose capital is written with other
+    letters stays apart from them, as `ß` does from `ss`.
+    """
+    lowered = unicodedata.normalize("NFKC", text.strip()).lower()
+    evened = lowered.replace("\u03c2", "\u03c3").replace("i\u0307", "i")
+    return unicodedata.normalize("NFKC", evened)
+
+
+def parse_names(values: list[str] | None) -> list[str]:
+    """The names a listing keeps, as the caller wrote them: trimmed, each once.
+
+    "Which documents are called something with this word" is a question about
+    the catalog, not about passages, and a search over chunks does not answer
+    it, so the listing takes the word. A value that compares equal to one
+    already given is dropped: `Guide` and `guide` are one question. An empty
+    value is refused: every name holds the empty text, so the filter would be
+    reported as applied while narrowing nothing.
+    """
+    names: list[str] = []
+    seen: set[str] = set()
+    for value in values or []:
+        folded = _fold(value)
+        if not folded:
+            raise InventoryError(
+                "document_name_filter_empty", "a name to filter documents by cannot be empty",
+            )
+        if folded not in seen:
+            seen.add(folded)
+            names.append(value.strip())
+    return names
+
+
+def name_admits(names: list[str] | None, display_name: str) -> bool:
+    """Whether a document called `display_name` is kept.
+
+    It is when its name holds any one of `names`, compared after NFKC and
+    lower-casing, so a full-width or capital letter does not hide a document
+    and neither does a name a file system stored decomposed. Several names
+    are alternatives, as several statuses are. The name is the one the row
+    reports, folders included; the stored identity is not searched.
+    """
+    if not names:
+        return True
+    name = _fold(display_name)
+    return any(_fold(wanted) in name for wanted in names)
 
 
 def parse_statuses(values: list[str] | None) -> set[str]:
@@ -256,11 +326,14 @@ def document_inventory(
     *,
     include_all: bool = False,
     statuses: set[str] | None = None,
+    names: list[str] | None = None,
 ) -> dict:
-    """Derive every row for one profile: visibility first, then the status filter.
+    """Derive every row for one profile: visibility first, then the status and
+    name filters.
 
-    ``total`` counts what the view could show and ``returned`` what the filter
-    kept, so an empty project and a filter that matched nothing stay apart.
+    ``total`` counts what the view could show and ``returned`` what the filters
+    kept, so an empty project and a filter that matched nothing stay apart. A
+    row has to pass the status filter and the name filter (`name_admits`) both.
     """
     statuses = statuses or set()
     current_hash = _current_profile_hash(project_dir, profile_name)
@@ -332,6 +405,8 @@ def document_inventory(
         aggregate = _aggregate(source_status, index_status, retrieval_status)
         if statuses and aggregate not in statuses:
             continue
+        if not name_admits(names, name):
+            continue
         rows.append({
             "document_id": document_id,
             "display_name": name,
@@ -387,6 +462,7 @@ def list_envelope(inventory: dict, query: InventoryQuery) -> dict:
         "filter": {
             "all": query.include_all,
             "statuses": [status for status in AGGREGATE_STATUSES if status in query.statuses],
+            "names": list(query.names),
         },
         "total": inventory["total"],
         "returned": len(rows),

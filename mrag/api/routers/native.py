@@ -103,10 +103,12 @@ async def search(req: RetrieveRequest, request: Request) -> RetrieveResponse:
 async def list_documents(request: Request) -> JSONResponse:
     """List documents with their source, index and retrieval state for one profile.
 
-    Accepts only `profile`, `all`, `status` (repeatable), `limit` and `offset`;
-    anything else is refused with 400 rather than ignored. Without `profile` the
-    server's `--profile` is used; without `all` only documents with a complete
-    extraction are listed.
+    Accepts only `profile`, `all`, `status` (repeatable), `name` (repeatable),
+    `limit` and `offset`; anything else is refused with 400 rather than ignored.
+    Without `profile` the server's `--profile` is used; without `all` only
+    documents with a complete extraction are listed. `name` keeps the documents
+    whose `display_name` holds any of the given texts, whatever the letter case
+    or width; an empty `name` is refused.
     """
     state = _get_state(request)
     try:
@@ -116,7 +118,7 @@ async def list_documents(request: Request) -> JSONResponse:
         try:
             inventory = document_inventory(
                 conn, state.project_dir, profile_name,
-                include_all=query.include_all, statuses=query.statuses,
+                include_all=query.include_all, statuses=query.statuses, names=query.names,
             )
         finally:
             conn.close()

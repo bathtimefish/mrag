@@ -4,8 +4,10 @@
 
 `list_documents` は Native API の `GET /api/v1/documents` と同じもの —
 同じ envelope（`total`、`returned`、`page`）・行・状態・並び順 — を返し、
-同じ引数 `profile`、`all`、`status`（集約状態のリスト）、`limit`（1〜500、既定 100）、
-`offset` を受け付けます。`all` を指定しなければ抽出済みの文書だけを返します。旧データは
+同じ引数 `profile`、`all`、`status`（集約状態のリスト）、`name`（文書の名前が含む文字列の
+リスト）、`limit`（1〜500、既定 100）、`offset` を受け付けます。`all` を指定しなければ
+抽出済みの文書だけを返します。文書を名前で探すときは、ここに `name` を渡します。`search` が
+順位付けするのは passage で、名前ではありません。旧データは
 元パスを推測せず `legacy_unbound` と示します。各フィールドは
 [Native API](./native-api-ja.md#一覧) を参照してください。
 
@@ -155,7 +157,7 @@ MVP では read-only tools のみ公開します。
 | Tool | 引数 |
 |---|---|
 | `search` | `query`、`profile`（既定: server の profile）、`strategy`（既定: MCP 設定の `retrieval.strategy`。未設定なら選択した profile の値）、`top_k`（既定: `retrieval.top_k_default`。未設定なら選択した profile の `retrieval.top_k`）、`no_rerank`（既定: `retrieval.no_rerank`）。`xhybrid` のときは結果に `keyword_arm` も入ります（[検索ストラテジー](./retrieval-strategies-ja.md)） |
-| `list_documents` | `profile`、`all`、`status`、`limit`、`offset`。すべて省略可能で、内容は冒頭の説明のとおり |
+| `list_documents` | `profile`、`all`、`status`、`name`、`limit`、`offset`。すべて省略可能で、内容は冒頭の説明のとおり |
 | `list_profiles` | なし |
 | `inspect_document` | `document_id`、`profile`（1 つの profile に絞る） |
 | `inspect_chunks` | `document_id`、`profile`、`limit`（既定: 全 chunk）、`offset`（既定 `0`）、`show_content` と `show_context`（既定 `false`） |
