@@ -737,6 +737,13 @@
         "kept": false
       },
       {
+        "names": [
+          "no"
+        ],
+        "display_name": "shelf/№5.md",
+        "kept": true
+      },
+      {
         "names": [],
         "display_name": "docs/guide.md",
         "kept": true
