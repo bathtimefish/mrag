@@ -1,4 +1,5 @@
 """Tests for Phase 5: diff, FTS5, indexing pipeline, index/reindex commands."""
+import io
 import sqlite3
 import uuid
 from pathlib import Path
@@ -8,6 +9,8 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+from qdrant_client.models import HnswConfigDiff
+from rich.console import Console
 from typer.testing import CliRunner
 
 from mrag.cli import app
@@ -99,12 +102,15 @@ class StatefulQdrant:
             collections=[SimpleNamespace(name=name) for name in self._points]
         )
 
-    def create_collection(self, collection_name: str, vectors_config: Any) -> None:
+    def create_collection(
+        self, collection_name: str, vectors_config: Any, hnsw_config: Any
+    ) -> None:
         self._points.setdefault(collection_name, {})
-        self._configs[collection_name] = vectors_config
+        self._configs[collection_name] = (vectors_config, hnsw_config)
 
     def get_collection(self, collection_name: str) -> Any:
-        config = SimpleNamespace(params=SimpleNamespace(vectors=self._configs[collection_name]))
+        vectors, hnsw = self._configs[collection_name]
+        config = SimpleNamespace(params=SimpleNamespace(vectors=vectors), hnsw_config=hnsw)
         return SimpleNamespace(config=config)
 
     def upsert(self, collection_name: str, points: list[Any]) -> None:
@@ -509,6 +515,73 @@ def test_pipeline_idempotent_skips_second_run(tmp_path: Path, sample_txt: Path):
     assert result2.indexed == 0
     assert result2.skipped == 1
     assert result2.errors == []
+
+
+def _index_twice(
+    tmp_path: Path, sample_txt: Path, mode: str, second_client: Any
+) -> tuple[str, MagicMock]:
+    """Index one document, then run again with nothing left to index; what the
+    second run printed, and the mock that stood for `make_client`."""
+    from mrag.config.project import load_project_config
+
+    printed = io.StringIO()
+    with pytest.MonkeyPatch.context() as mp:
+        mp.chdir(tmp_path)
+        project_dir = _init_project(tmp_path)
+        mp.chdir(project_dir)
+        _add_document(project_dir, sample_txt)
+        config = load_project_config(project_dir)
+        config.qdrant.mode = mode
+        run_index(project_dir=project_dir, config=config, profile_name="default",
+                  embedding_provider=FakeEmbeddingProvider(), qdrant_client=_fake_qdrant_client())
+        with patch("mrag.core.indexing.pipeline.make_client", side_effect=second_client) as made:
+            result = run_index(project_dir=project_dir, config=config, profile_name="default",
+                               embedding_provider=FakeEmbeddingProvider(),
+                               console=Console(file=printed, width=200))
+    assert (result.indexed, result.skipped, result.errors) == (0, 1, [])
+    return printed.getvalue(), made
+
+
+def test_an_index_with_nothing_to_do_still_updates_a_server_graph(tmp_path: Path, sample_txt: Path):
+    client = MagicMock()
+    client.get_collection.return_value.config.hnsw_config = HnswConfigDiff(m=16, ef_construct=100)
+
+    printed, _ = _index_twice(tmp_path, sample_txt, "server", lambda **_: client)
+
+    client.update_collection.assert_called_once()
+    assert client.update_collection.call_args.kwargs["hnsw_config"] == HnswConfigDiff(
+        m=32, ef_construct=400
+    )
+    client.upsert.assert_not_called()
+    assert "rebuilds the vector graph" in printed
+
+
+def test_an_index_with_nothing_to_do_says_nothing_of_a_current_graph(
+    tmp_path: Path, sample_txt: Path
+):
+    client = MagicMock()
+    client.get_collection.return_value.config.hnsw_config = HnswConfigDiff(m=32, ef_construct=400)
+
+    printed, _ = _index_twice(tmp_path, sample_txt, "server", lambda **_: client)
+
+    client.update_collection.assert_not_called()
+    assert "graph" not in printed
+
+
+def test_an_index_with_nothing_to_do_succeeds_without_its_server(tmp_path: Path, sample_txt: Path):
+    def refused(**_: Any) -> Any:
+        raise ConnectionError("Cannot connect to Qdrant [refused]")
+
+    printed, _ = _index_twice(tmp_path, sample_txt, "server", refused)
+
+    assert "the vector graph was not checked: Cannot connect to Qdrant [refused]" in printed
+
+
+def test_an_index_with_nothing_to_do_opens_no_local_store(tmp_path: Path, sample_txt: Path):
+    printed, made = _index_twice(tmp_path, sample_txt, "local", lambda **_: MagicMock())
+
+    made.assert_not_called()
+    assert "graph" not in printed
 
 
 def test_a_file_renamed_by_the_sync_is_rebuilt_by_the_next_index(tmp_path: Path):

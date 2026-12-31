@@ -34,9 +34,14 @@ from qdrant_client.models import PointIdsList, PointStruct, VectorParams
 
 from mrag.config.project import ProjectConfig
 from mrag.db.connection import db_connection, open_connection
-from mrag.db.qdrant import collection_name, ensure_collection, legacy_collection_name
+from mrag.db.qdrant import (
+    UPSERT_BATCH_POINTS,
+    collection_name,
+    ensure_collection,
+    legacy_collection_name,
+)
 
-_BATCH_SIZE = 1000
+_BATCH_SIZE = UPSERT_BATCH_POINTS
 
 
 @dataclass(frozen=True)

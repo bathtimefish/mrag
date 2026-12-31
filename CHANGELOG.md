@@ -7,6 +7,35 @@ kept; the repository history is the record for those releases.
 
 ---
 
+## 1.11.1 — 2026-12-31
+
+These concern `qdrant.mode: server`. The default local mode keeps no graph and
+sends no requests, so nothing changes there.
+
+### Fixed
+
+- **A vector search on a Qdrant server reaches chunks no search could return.**
+  Collections were created with Qdrant's default HNSW graph (`m` 16,
+  `ef_construct` 100). A point keeps a bounded list of links, so in a larger
+  collection some points ended with no link leading to them; a wider search
+  beam did not help, only an exact search found them. `mrag reindex` made it
+  worse: in our measurements up to 5 % of a collection's points were out of
+  reach after one, and as many queries lost their best match. Collections now
+  use `m` 32 and `ef_construct` 400, with which at most a few points were. A
+  search took about 1 ms longer.
+
+  **An existing collection is updated by the next `mrag index`,** also when
+  there is nothing to index; run it once per profile. Qdrant rebuilds the graph
+  in the background from the vectors it holds, and nothing is embedded again.
+  A denser setting someone chose is kept. If the server cannot be reached, an
+  index run with nothing to index says so and still succeeds.
+- **A document with many chunks can be indexed on a Qdrant server.** All of a
+  document's vectors went out in one request, and the server refuses one over
+  32 MB: at 768 dimensions a document failed from about 2,000 chunks, at more
+  dimensions sooner. They are now sent 256 at a time. The move of a collection
+  created before 0.24.0 to its new name is split the same way. A document that
+  failed for this reason is picked up by the next `mrag index`.
+
 ## 1.11.0 — 2026-12-25
 
 ### Added
