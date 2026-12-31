@@ -8,6 +8,7 @@ from typing import Any
 from qdrant_client import QdrantClient
 from qdrant_client.models import (
     Distance,
+    HnswConfigDiff,
     PointStruct,
     SearchParams,
     VectorParams,
@@ -20,6 +21,21 @@ from qdrant_client.models import (
 # local mode scans every vector and ignores it; a Qdrant server uses it in every
 # segment that has a graph.
 SEARCH_HNSW_EF = 1600
+
+# How dense the HNSW graph of a collection is: the links a point keeps, and the
+# beam that looks for them while the graph is built. A point's list of links is
+# bounded, so with Qdrant's defaults (16 and 100) some points of a larger
+# collection end with no link leading to them, and no search beam, however wide,
+# returns them; only an exact search does. qdrant-client's local mode has no
+# graph and ignores both.
+HNSW_LINKS = 32
+HNSW_BUILD_BEAM = 400
+
+# How many points one upsert request carries. A Qdrant server refuses a request
+# over 32 MB, and a vector written as JSON takes about 20 bytes a dimension, so
+# a document sent whole stopped fitting near 2,000 chunks at 768 dimensions.
+# At this size even 4,096 dimensions stay under the limit.
+UPSERT_BATCH_POINTS = 256
 
 
 def normalize_name(name: str) -> str:
@@ -161,12 +177,15 @@ def ensure_collection(
     manually reused name). Silently reusing it would mix incompatible
     vectors into the same collection and corrupt search results, so a
     mismatch raises ValueError instead.
+
+    An existing collection's graph is brought up to date (see `densify_graph`).
     """
     existing = {c.name for c in client.get_collections().collections}
     if col_name not in existing:
         client.create_collection(
             collection_name=col_name,
             vectors_config=VectorParams(size=dimension, distance=distance),
+            hnsw_config=HnswConfigDiff(m=HNSW_LINKS, ef_construct=HNSW_BUILD_BEAM),
         )
         return
 
@@ -189,6 +208,28 @@ def ensure_collection(
             "reindexing, or use a different knowledge base/profile."
         )
 
+    densify_graph(client, col_name)
+
+
+def densify_graph(client: QdrantClient, col_name: str) -> bool:
+    """Gives an existing collection's graph the settings a new one gets, and
+    returns whether they were changed.
+
+    A setting that is already denser is kept. The server rebuilds the graph from
+    the vectors it holds, in the background; nothing is embedded again.
+    """
+    graph = client.get_collection(col_name).config.hnsw_config
+    if graph.m >= HNSW_LINKS and graph.ef_construct >= HNSW_BUILD_BEAM:
+        return False
+    client.update_collection(
+        collection_name=col_name,
+        hnsw_config=HnswConfigDiff(
+            m=max(graph.m, HNSW_LINKS),
+            ef_construct=max(graph.ef_construct, HNSW_BUILD_BEAM),
+        ),
+    )
+    return True
+
 
 def upsert_points(
     client: QdrantClient,
@@ -206,7 +247,11 @@ def upsert_points(
         )
         for p in points
     ]
-    client.upsert(collection_name=col_name, points=qdrant_points)
+    for start in range(0, len(qdrant_points), UPSERT_BATCH_POINTS):
+        client.upsert(
+            collection_name=col_name,
+            points=qdrant_points[start : start + UPSERT_BATCH_POINTS],
+        )
 
 
 def search(

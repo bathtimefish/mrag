@@ -29,6 +29,7 @@ from mrag.core.stored_path import normalize_stored, resolve_stored
 from mrag.db.exclusions import active_document_ids
 from mrag.db.qdrant import (
     delete_points,
+    densify_graph,
     ensure_collection,
     list_point_ids,
     make_client,
@@ -582,6 +583,57 @@ def _index_document(
     return len(fallback_errors), len(embedding_failures)
 
 
+def _densify_stored_graphs(
+    db_path: Path,
+    config: ProjectConfig,
+    profile_name: str,
+    qdrant_client,
+    console: "Console | None",
+) -> None:
+    """Bring the graph of an index that needs no indexing up to date.
+
+    An index built before the graph settings changed would otherwise keep its
+    old graph until a document changes. Only a server has a graph. Nothing the
+    run was asked for depends on this, so a server that cannot be reached is a
+    warning and not a failure.
+    """
+    if config.qdrant.mode != "server":
+        return
+    conn = open_connection(db_path)
+    try:
+        names = [
+            row[0]
+            for row in conn.execute(
+                "SELECT DISTINCT qdrant_collection FROM chunk_variants "
+                "WHERE profile_name=? AND qdrant_point_id IS NOT NULL",
+                (profile_name,),
+            )
+        ]
+    finally:
+        conn.close()
+    if not names:
+        return
+    try:
+        client = qdrant_client or make_client(
+            mode="server", host=config.qdrant.host, port=config.qdrant.port
+        )
+        changed = [name for name in names if densify_graph(client, name)]
+    except Exception as exc:
+        if console:
+            from rich.markup import escape
+
+            console.print(
+                f"[dim]{_now_ts()}[/dim]  [yellow]⚠[/yellow] the vector graph was not "
+                f"checked: {escape(str(exc))}"
+            )
+        return
+    if changed and console:
+        console.print(
+            f"[dim]{_now_ts()}[/dim]  Qdrant rebuilds the vector graph in the background "
+            "with denser settings; nothing is embedded again"
+        )
+
+
 def run_index(
     project_dir: Path,
     config: ProjectConfig,
@@ -651,6 +703,7 @@ def run_index(
     )
 
     if not docs_to_index:
+        _densify_stored_graphs(db_path, config, profile_name, qdrant_client, console)
         return result
 
     # Build embedding provider

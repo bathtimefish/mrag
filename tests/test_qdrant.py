@@ -1,17 +1,21 @@
+import uuid
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
 from qdrant_client import QdrantClient
-from qdrant_client.models import Distance, PointStruct, VectorParams
+from qdrant_client.models import Distance, HnswConfigDiff, PointStruct, VectorParams
 
 from mrag.db.qdrant import (
+    HNSW_BUILD_BEAM,
+    HNSW_LINKS,
     SEARCH_HNSW_EF,
     _identity_fingerprint,
     collection_name,
     ensure_collection,
     legacy_collection_name,
     search,
+    upsert_points,
 )
 
 
@@ -102,10 +106,17 @@ def _fake_client(existing_names: list[str] | None = None) -> MagicMock:
 
 
 def _with_collection_info(
-    client: MagicMock, vectors: VectorParams | dict[str, VectorParams]
+    client: MagicMock,
+    vectors: VectorParams | dict[str, VectorParams],
+    *,
+    m: int = HNSW_LINKS,
+    ef_construct: int = HNSW_BUILD_BEAM,
 ) -> None:
     client.get_collection.return_value = SimpleNamespace(
-        config=SimpleNamespace(params=SimpleNamespace(vectors=vectors))
+        config=SimpleNamespace(
+            params=SimpleNamespace(vectors=vectors),
+            hnsw_config=SimpleNamespace(m=m, ef_construct=ef_construct),
+        )
     )
 
 
@@ -117,6 +128,7 @@ def test_ensure_collection_creates_when_missing() -> None:
     client.create_collection.assert_called_once_with(
         collection_name="mrag_kb_default_bge_m3_deadbeef",
         vectors_config=VectorParams(size=768, distance=Distance.COSINE),
+        hnsw_config=HnswConfigDiff(m=32, ef_construct=400),
     )
     client.get_collection.assert_not_called()
 
@@ -129,6 +141,66 @@ def test_ensure_collection_accepts_matching_existing_collection() -> None:
     ensure_collection(client, col_name, 768)
 
     client.create_collection.assert_not_called()
+    client.update_collection.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("m", "ef_construct", "asked_m", "asked_ef_construct"),
+    [
+        (16, 100, 32, 400),  # Qdrant's defaults, which mrag used before
+        (32, 100, 32, 400),
+        (64, 100, 64, 400),  # a denser setting someone chose is kept
+        (16, 800, 32, 800),
+    ],
+)
+def test_ensure_collection_gives_a_sparser_graph_the_measured_settings(
+    m: int, ef_construct: int, asked_m: int, asked_ef_construct: int
+) -> None:
+    col_name = "mrag_kb_default_bge_m3_deadbeef"
+    client = _fake_client(existing_names=[col_name])
+    _with_collection_info(
+        client, VectorParams(size=768, distance=Distance.COSINE), m=m, ef_construct=ef_construct
+    )
+
+    ensure_collection(client, col_name, 768)
+
+    client.create_collection.assert_not_called()
+    client.update_collection.assert_called_once_with(
+        collection_name=col_name,
+        hnsw_config=HnswConfigDiff(m=asked_m, ef_construct=asked_ef_construct),
+    )
+
+
+def test_ensure_collection_leaves_a_denser_graph_alone() -> None:
+    col_name = "mrag_kb_default_bge_m3_deadbeef"
+    client = _fake_client(existing_names=[col_name])
+    _with_collection_info(
+        client, VectorParams(size=768, distance=Distance.COSINE), m=64, ef_construct=512
+    )
+
+    ensure_collection(client, col_name, 768)
+
+    client.update_collection.assert_not_called()
+
+
+def test_upsert_points_splits_what_one_request_could_not_carry() -> None:
+    client = MagicMock()
+    points = [{"id": str(uuid.UUID(int=i)), "vector": [0.5, 0.25]} for i in range(600)]
+
+    upsert_points(client, "col", points)
+
+    sent = [[p.id for p in call.kwargs["points"]] for call in client.upsert.call_args_list]
+    assert [len(ids) for ids in sent] == [256, 256, 88]
+    assert [i for ids in sent for i in ids] == [p["id"] for p in points]
+
+
+def test_ensure_collection_runs_twice_on_a_local_collection() -> None:
+    client = QdrantClient(location=":memory:")
+
+    ensure_collection(client, "col", 2)
+    ensure_collection(client, "col", 2)
+
+    assert client.get_collection("col").config.params.vectors.size == 2
 
 
 def test_ensure_collection_raises_on_dimension_mismatch() -> None:

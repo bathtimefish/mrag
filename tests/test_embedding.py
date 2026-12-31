@@ -27,7 +27,7 @@ from mrag.db.qdrant import (
     search,
     delete_points,
 )
-from qdrant_client.models import Distance, SearchParams, VectorParams
+from qdrant_client.models import Distance, HnswConfigDiff, SearchParams, VectorParams
 from mrag.db.migrate import apply_schema
 
 
@@ -741,8 +741,12 @@ class TestQdrantHelpers:
         client.get_collection.return_value.config.params.vectors = VectorParams(
             size=768, distance=Distance.COSINE
         )
+        client.get_collection.return_value.config.hnsw_config = HnswConfigDiff(
+            m=32, ef_construct=400
+        )
         ensure_collection(client, "mrag_test", dimension=768)
         client.create_collection.assert_not_called()
+        client.update_collection.assert_not_called()
 
     def test_upsert_points_calls_client(self):
         client = MagicMock()
